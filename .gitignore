@@ -53,7 +53,10 @@ desktop.ini
 *.parquet
 
 # Allowlist for small reference datasets
-!logs/*.csv
+!Processed_Data/City/*.csv
+!Processed_Data/Tracts/*.csv
+!Raw_Data/Cities/*.csv
+!Raw_Data/ACS_Tracts/*.csv
 
 # -----------------------
 # EXCEL / OFFICE FILES
