@@ -157,3 +157,44 @@ def test_load_and_combine_csv_files_outer_join_missing_geo_ids(tmp_path):
     assert pd.isna(row_004["Val_2021"])
     assert pd.isna(row_004["Val_2022"])
     assert row_004["Val_2023"] == 4000
+
+
+def test_save_dataframe_creates_new_file(tmp_path):
+    df = pd.DataFrame({"A": [1, 2], "B": ["x", "y"]})
+    output_file = tmp_path / "out.csv"
+
+    assert not output_file.exists()
+
+    returned_df = vcp.save_dataframe_remove_existing(df, str(output_file))
+
+    # File now exists
+    assert output_file.exists()
+
+    # Contents match the original DataFrame
+    loaded = pd.read_csv(output_file)
+    from pandas.testing import assert_frame_equal
+    assert_frame_equal(loaded, df)
+
+    # Function returns the same data (we don't care if it's the same object here)
+    assert_frame_equal(returned_df, df)
+
+
+def test_save_dataframe_creates_new_file(tmp_path):
+    df = pd.DataFrame({"A": [1, 2], "B": ["x", "y"]})
+    output_file = tmp_path / "out.csv"
+
+    assert not output_file.exists()
+
+    returned_df = vcp.save_dataframe_remove_existing(df, str(output_file))
+
+    # File now exists
+    assert output_file.exists()
+
+    # Contents match the original DataFrame
+    loaded = pd.read_csv(output_file)
+    from pandas.testing import assert_frame_equal
+    assert_frame_equal(loaded, df)
+
+    # Function returns the same data (we don't care if it's the same object here)
+    assert_frame_equal(returned_df, df)
+
