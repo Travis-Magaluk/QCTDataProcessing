@@ -146,7 +146,11 @@ def add_qual_year(city_datarame: pd.DataFrame, year: str) -> pd.DataFrame:
 
 def get_last_year_city(row, year_columns):
     """
-    Retrieve the most recent qualifying year from a row.
+    Retrieve the most recent qualifying year from a row. 
+    
+    NOTE: This relies on the *ORDER* of the year columns
+    they should be entered in cronological order starting from oldest and 
+    ending with the newest
 
     Args:
         row (pd.Series): A row of the DataFrame.

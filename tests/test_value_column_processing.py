@@ -1,5 +1,6 @@
 import pandas as pd
 import pytest
+import numpy as np
 
 from Helpers.value_column_processing import (
     determine_status_change,
