@@ -151,4 +151,57 @@ def test_get_last_year_city_out_of_order_columns():
 
     assert result == "2020"
 
+def test_determine_threshold_by_year_basic():
+    threshold_dict = {
+        "2020_MFI": 80000,
+        "2020_MOE": 500,
+        "2021_MFI": 90000,
+        "2021_MOE": 1000,
+    }
 
+    result_2020 = determine_threshold_by_year("2020", threshold_dict)
+    result_2021 = determine_threshold_by_year("2021", threshold_dict)
+
+    assert result_2020 == 80500.0
+    assert result_2021 == 91000.0
+
+@pytest.mark.parametrize(
+    "year, expected",
+    [
+        ("2020", 80500.0),
+        ("2021", 91000.0),
+    ],
+)
+def test_determine_threshold_by_year_param(year, expected):
+    threshold_dict = {
+        "2020_MFI": 80000,
+        "2020_MOE": 500,
+        "2021_MFI": 90000,
+        "2021_MOE": 1000,
+    }
+
+    assert determine_threshold_by_year(year, threshold_dict) == expected
+
+def test_determine_threshold_by_year_missing_keys_raises():
+    threshold_dict = {
+        "2020_MFI": 80000,
+        # missing 2020_MOE
+    }
+
+    with pytest.raises(TypeError):
+        determine_threshold_by_year("2020", threshold_dict)
+
+def test_determine_threshold_by_year_float_values():
+    threshold_dict = {
+        "2020_MFI": 80000.5,
+        "2020_MOE": 99.5,
+    }
+
+    result = determine_threshold_by_year("2020", threshold_dict)
+
+    assert result == pytest.approx(80100.0)
+
+def test_determine_threshold_by_year_year_as_int_ok():
+    threshold_dict = {"2020_MFI": 80000, "2020_MOE": 500}
+    result = determine_threshold_by_year(2020, threshold_dict)
+    assert result == 80500.0
