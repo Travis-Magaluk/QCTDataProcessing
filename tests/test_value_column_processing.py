@@ -5,7 +5,8 @@ from Helpers.value_column_processing import (
     determine_status_change,
     add_x_years,
     shpo_coding,
-    add_qual_year
+    add_qual_year, 
+    get_last_year_city
 )
 
 
@@ -80,4 +81,74 @@ def test_add_qual_year():
             'Qual_Year': [2022, 2022, 2022, 2022]
         })
     
+
     assert_frame_equal(output, expected)
+
+
+@pytest.mark.parametrize(
+    "values, expected",
+    [
+        # latest column non-null → return that
+        ({"Y2019": "2019", "Y2020": "2020", "Y2021": "2021"}, "2021"),
+        # latest is NaN, previous non-null → return previous
+        ({"Y2019": "2019", "Y2020": "2020", "Y2021": np.nan}, "2020"),
+        # only the first year is non-null
+        ({"Y2019": "2019", "Y2020": np.nan, "Y2021": np.nan}, "2019"),
+        # all are null → return "0"
+        ({"Y2019": np.nan, "Y2020": np.nan, "Y2021": np.nan}, "0"),
+    ],
+)
+def test_get_last_year_city_single_row(values, expected):
+    year_columns = ["Y2019", "Y2020", "Y2021"]
+    row = pd.Series(values)
+
+    result = get_last_year_city(row, year_columns)
+
+    assert result == expected
+
+def test_get_last_year_city_with_apply():
+    year_columns = ["Y2019", "Y2020", "Y2021"]
+
+    df = pd.DataFrame(
+        {
+            "GEO_ID": ["001", "002", "003", "004"],
+            "Y2019": ["2019", "2019", np.nan,  np.nan],
+            "Y2020": ["2020", np.nan,  "2020", np.nan],
+            "Y2021": ["2021", np.nan,  np.nan, np.nan],
+        }
+    )
+
+    results = df.apply(get_last_year_city, axis=1, year_columns=year_columns)
+
+    # Row by row expectations:
+    # 001: 2019, 2020, 2021   → "2021"
+    # 002: 2019, NaN,  NaN    → "2019"
+    # 003: NaN,  2020, NaN    → "2020"
+    # 004: all NaN            → "0"
+    assert results.tolist() == ["2021", "2019", "2020", "0"]
+
+def test_get_last_year_city_out_of_order_columns():
+    """
+    Document that get_last_year_city relies on the *order* of year_columns.
+    When provided out of order, it will return the first non-null value
+    in the REVERSED order of the list.
+    """
+
+    # Notice: columns intentionally OUT OF ORDER
+    year_columns = ["Y2021", "Y2019", "Y2020"]
+
+    row = pd.Series(
+        {
+            "Y2019": "2019",
+            "Y2020": "2020",
+            "Y2021": "2021",
+        }
+    )
+
+    # reversed(year_columns) = ["Y2020", "Y2019", "Y2021"]
+    # First non-null in that order is "2020"
+    result = get_last_year_city(row, year_columns)
+
+    assert result == "2020"
+
+
