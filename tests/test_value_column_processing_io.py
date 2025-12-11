@@ -181,23 +181,25 @@ def test_save_dataframe_creates_new_file(tmp_path):
     # Function returns the same data (we don't care if it's the same object here)
     assert_frame_equal(returned_df, df)
 
-
-def test_save_dataframe_creates_new_file(tmp_path):
-    df = pd.DataFrame({"A": [1, 2], "B": ["x", "y"]})
+def test_save_dataframe_overwrites_existing(tmp_path, capsys):
+    # Initial file with different contents
     output_file = tmp_path / "out.csv"
+    original_df = pd.DataFrame({"A": [0], "B": ["old"]})
+    original_df.to_csv(output_file, index=False)
 
-    assert not output_file.exists()
+    # New data to overwrite with
+    new_df = pd.DataFrame({"A": [1, 2], "B": ["new1", "new2"]})
 
-    returned_df = vcp.save_dataframe_remove_existing(df, str(output_file))
+    # Act
+    vcp.save_dataframe_remove_existing(new_df, str(output_file))
 
-    # File now exists
-    assert output_file.exists()
-
-    # Contents match the original DataFrame
+    # File still exists, but contents should now match new_df
     loaded = pd.read_csv(output_file)
     from pandas.testing import assert_frame_equal
-    assert_frame_equal(loaded, df)
+    assert_frame_equal(loaded, new_df)
 
-    # Function returns the same data (we don't care if it's the same object here)
-    assert_frame_equal(returned_df, df)
+    # Check that the delete message was printed
+    captured = capsys.readouterr()
+    assert "Deleted existing output file" in captured.out
+    assert str(output_file) in captured.out
 
