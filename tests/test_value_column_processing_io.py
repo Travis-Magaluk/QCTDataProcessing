@@ -16,7 +16,7 @@ def test_load_and_combine_csv_files_city_uses_add_qual_year_three_years(tmp_path
     # Base CSVs for 3 years
     df_2021 = pd.DataFrame(
         {
-            "GEO_ID": ["001", "002"],
+            "GEO_ID": ["1400000US36001000201", "1400000US36001000202"],
             "Base_Val": [1, 2],
         }
     )
@@ -24,7 +24,7 @@ def test_load_and_combine_csv_files_city_uses_add_qual_year_three_years(tmp_path
 
     df_2022 = pd.DataFrame(
         {
-            "GEO_ID": ["001", "002"],
+            "GEO_ID": ["1400000US36001000201", "1400000US36001000202"],
             "Base_Val": [10, 20],
         }
     )
@@ -32,7 +32,7 @@ def test_load_and_combine_csv_files_city_uses_add_qual_year_three_years(tmp_path
 
     df_2023 = pd.DataFrame(
         {
-            "GEO_ID": ["001", "002"],
+            "GEO_ID": ["1400000US36001000201", "1400000US36001000202"],
             "Base_Val": [100, 200],
         }
     )
@@ -79,7 +79,7 @@ def test_load_and_combine_csv_files_city_uses_add_qual_year_three_years(tmp_path
     assert expected_cols.issubset(set(merged.columns))
 
     # Spot-check a row to ensure merge lined up by GEO_ID
-    row_001 = merged.loc[merged["GEO_ID"] == "001"].iloc[0]
+    row_001 = merged.loc[merged["GEO_ID"] == "1400000US36001000201"].iloc[0]
     assert row_001["QualYear_2021"] == "2021"
     assert row_001["QualYear_2022"] == "2022"
     assert row_001["QualYear_2023"] == "2023"
@@ -97,7 +97,7 @@ def test_load_and_combine_csv_files_outer_join_missing_geo_ids(tmp_path):
     # 2021 has GEO_IDs 001, 002
     df_2021 = pd.DataFrame(
         {
-            "GEO_ID": ["001", "002"],
+            "GEO_ID": ["1400000US36001000201", "1400000US36001000202"],
             "Val_2021": [10, 20],
         }
     )
@@ -106,7 +106,7 @@ def test_load_and_combine_csv_files_outer_join_missing_geo_ids(tmp_path):
     # 2022 has GEO_IDs 002, 003
     df_2022 = pd.DataFrame(
         {
-            "GEO_ID": ["002", "003"],
+            "GEO_ID": ["1400000US36001000202", "1400000US36001000403"],
             "Val_2022": [200, 300],
         }
     )
@@ -115,7 +115,7 @@ def test_load_and_combine_csv_files_outer_join_missing_geo_ids(tmp_path):
     # 2023 has GEO_IDs 003, 004
     df_2023 = pd.DataFrame(
         {
-            "GEO_ID": ["003", "004"],
+            "GEO_ID": ["1400000US36001000403", "1400000US36001000404"],
             "Val_2023": [3000, 4000],
         }
     )
@@ -132,28 +132,31 @@ def test_load_and_combine_csv_files_outer_join_missing_geo_ids(tmp_path):
 
     # We expect an OUTER join on GEO_ID:
     # GEO_IDs should be: 001 (only 2021), 002 (2021+2022), 003 (2022+2023), 004 (only 2023)
-    assert merged["GEO_ID"].tolist() == ["001", "002", "003", "004"]
+    assert merged["GEO_ID"].tolist() == ["1400000US36001000201", 
+                                         "1400000US36001000202", 
+                                         "1400000US36001000403", 
+                                         "1400000US36001000404"]
 
     # 001: only from 2021
-    row_001 = merged.loc[merged["GEO_ID"] == "001"].iloc[0]
+    row_001 = merged.loc[merged["GEO_ID"] == "1400000US36001000201"].iloc[0]
     assert row_001["Val_2021"] == 10
     assert pd.isna(row_001["Val_2022"])
     assert pd.isna(row_001["Val_2023"])
 
     # 002: present in 2021 and 2022 only
-    row_002 = merged.loc[merged["GEO_ID"] == "002"].iloc[0]
+    row_002 = merged.loc[merged["GEO_ID"] == "1400000US36001000202"].iloc[0]
     assert row_002["Val_2021"] == 20
     assert row_002["Val_2022"] == 200
     assert pd.isna(row_002["Val_2023"])
 
     # 003: present in 2022 and 2023 only
-    row_003 = merged.loc[merged["GEO_ID"] == "003"].iloc[0]
+    row_003 = merged.loc[merged["GEO_ID"] == "1400000US36001000403"].iloc[0]
     assert pd.isna(row_003["Val_2021"])
     assert row_003["Val_2022"] == 300
     assert row_003["Val_2023"] == 3000
 
     # 004: only from 2023
-    row_004 = merged.loc[merged["GEO_ID"] == "004"].iloc[0]
+    row_004 = merged.loc[merged["GEO_ID"] == "1400000US36001000404"].iloc[0]
     assert pd.isna(row_004["Val_2021"])
     assert pd.isna(row_004["Val_2022"])
     assert row_004["Val_2023"] == 4000
