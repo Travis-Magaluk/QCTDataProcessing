@@ -5,6 +5,7 @@ from Helpers.value_column_processing import (
     determine_status_change,
     add_x_years,
     shpo_coding,
+    add_qual_year
 )
 
 
@@ -58,3 +59,25 @@ def test_add_x_years(last_year, years_to_add, expected):
 )
 def test_shpo_coding(last_year, year_prefixes, expected):
     assert shpo_coding(last_year, year_prefixes) == expected
+
+
+def test_add_qual_year():
+
+    df = pd.DataFrame(
+        {
+            "GEOID": ["NYUS1111", "NYUS2222", "NYUS3333", "NYUS4444"],
+            "Name": ["Albany", "Buffalo", "Utica", "Troy"]
+        })
+    
+    output = add_qual_year(df, 2022)
+
+    from pandas.testing import assert_frame_equal
+
+    expected =     df = pd.DataFrame(
+        {
+            "GEOID": ["NYUS1111", "NYUS2222", "NYUS3333", "NYUS4444"],
+            "Name": ["Albany", "Buffalo", "Utica", "Troy"],
+            'Qual_Year': [2022, 2022, 2022, 2022]
+        })
+    
+    assert_frame_equal(output, expected)
