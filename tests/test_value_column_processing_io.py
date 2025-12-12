@@ -175,7 +175,6 @@ def test_save_dataframe_creates_new_file(tmp_path):
 
     # Contents match the original DataFrame
     loaded = pd.read_csv(output_file)
-    from pandas.testing import assert_frame_equal
     assert_frame_equal(loaded, df)
 
     # Function returns the same data (we don't care if it's the same object here)
@@ -195,7 +194,6 @@ def test_save_dataframe_overwrites_existing(tmp_path, capsys):
 
     # File still exists, but contents should now match new_df
     loaded = pd.read_csv(output_file)
-    from pandas.testing import assert_frame_equal
     assert_frame_equal(loaded, new_df)
 
     # Check that the delete message was printed
