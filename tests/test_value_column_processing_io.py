@@ -1,7 +1,5 @@
 import pandas as pd
 from pandas.testing import assert_frame_equal
-import pytest
-
 import Helpers.value_column_processing as vcp
 
 
