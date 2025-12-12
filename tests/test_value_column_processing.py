@@ -12,9 +12,9 @@ from Helpers.value_column_processing import (
     get_last_year_tract
 )
 
-class test_add_qual_year:
+class Test_add_qual_year:
 
-    def test_add_qual_year():
+    def test_add_qual_year(self):
 
         df = pd.DataFrame(
             {
@@ -36,7 +36,7 @@ class test_add_qual_year:
         assert_frame_equal(output, expected)
 
 
-class test_add_x_years:
+class Test_add_x_years:
 
     @pytest.mark.parametrize(
         "last_year, years_to_add, expected",
@@ -49,13 +49,13 @@ class test_add_x_years:
             ("2025", -1, "2024"), # negative add should still just use int math
         ],
     )
-    def test_add_x_years(last_year, years_to_add, expected):
+    def test_add_x_years(self, last_year, years_to_add, expected):
         assert add_x_years(last_year, years_to_add) == expected
 
 
-class test_determine_status_change:
+class Test_determine_status_change:
 
-    def test_determine_status_change_all_paths():
+    def test_determine_status_change_all_paths(self):
         """
         Ensure determine_status_change returns the correct code
         for all combinations of the last two year columns.
@@ -80,9 +80,9 @@ class test_determine_status_change:
         assert result.tolist() == [0, 1, 2, 3]
 
 
-class test_determine_threshold_by_year:
+class Test_determine_threshold_by_year:
 
-    def test_determine_threshold_by_year_basic():
+    def test_determine_threshold_by_year_basic(self):
         threshold_dict = {
             "2020_MFI": 80000,
             "2020_MOE": 500,
@@ -103,7 +103,7 @@ class test_determine_threshold_by_year:
             ("2021", 91000.0),
         ],
     )
-    def test_determine_threshold_by_year_param(year, expected):
+    def test_determine_threshold_by_year_param(self, year, expected):
         threshold_dict = {
             "2020_MFI": 80000,
             "2020_MOE": 500,
@@ -113,7 +113,7 @@ class test_determine_threshold_by_year:
 
         assert determine_threshold_by_year(year, threshold_dict) == expected
 
-    def test_determine_threshold_by_year_missing_keys_raises():
+    def test_determine_threshold_by_year_missing_keys_raises(self):
         threshold_dict = {
             "2020_MFI": 80000,
             # missing 2020_MOE
@@ -122,7 +122,7 @@ class test_determine_threshold_by_year:
         with pytest.raises(TypeError):
             determine_threshold_by_year("2020", threshold_dict)
 
-    def test_determine_threshold_by_year_float_values():
+    def test_determine_threshold_by_year_float_values(self):
         threshold_dict = {
             "2020_MFI": 80000.5,
             "2020_MOE": 99.5,
@@ -132,13 +132,13 @@ class test_determine_threshold_by_year:
 
         assert result == pytest.approx(80100.0)
 
-    def test_determine_threshold_by_year_year_as_int_ok():
+    def test_determine_threshold_by_year_year_as_int_ok(self):
         threshold_dict = {"2020_MFI": 80000, "2020_MOE": 500}
         result = determine_threshold_by_year(2020, threshold_dict)
         assert result == 80500.0
 
 
-class test_get_last_year_city:
+class Test_get_last_year_city:
 
     @pytest.mark.parametrize(
         "values, expected",
@@ -153,7 +153,7 @@ class test_get_last_year_city:
             ({"Y2019": np.nan, "Y2020": np.nan, "Y2021": np.nan}, "0"),
         ],
     )
-    def test_get_last_year_city_single_row(values, expected):
+    def test_get_last_year_city_single_row(self, values, expected):
         year_columns = ["Y2019", "Y2020", "Y2021"]
         row = pd.Series(values)
 
@@ -161,7 +161,7 @@ class test_get_last_year_city:
 
         assert result == expected
 
-    def test_get_last_year_city_with_apply():
+    def test_get_last_year_city_with_apply(self):
         year_columns = ["Y2019", "Y2020", "Y2021"]
 
         df = pd.DataFrame(
@@ -182,7 +182,7 @@ class test_get_last_year_city:
         # 004: all NaN            → "0"
         assert results.tolist() == ["2021", "2019", "2020", "0"]
 
-    def test_get_last_year_city_out_of_order_columns():
+    def test_get_last_year_city_out_of_order_columns(self):
         """
         Document that get_last_year_city relies on the *order* of year_columns.
         When provided out of order, it will return the first non-null value
@@ -207,9 +207,9 @@ class test_get_last_year_city:
         assert result == "2020"
 
 
-class test_get_last_year_tract: 
+class Test_get_last_year_tract: 
 
-    def test_get_last_year_tract_with_apply():
+    def test_get_last_year_tract_with_apply(self):
         year_columns = ["2019_QCT_Status", "2020_QCT_Status", "2021_QCT_Status"]
 
         df = pd.DataFrame(
@@ -244,7 +244,7 @@ class test_get_last_year_tract:
             ({"2019_QCT_Status": "NQ", "2020_QCT_Status": "NQ", "2021_QCT_Status": "NQ"}, "0"),
         ],
     )
-    def test_get_last_year_tract_single_row(values, expected):
+    def test_get_last_year_tract_single_row(self, values, expected):
         year_columns = ["2019_QCT_Status", "2020_QCT_Status", "2021_QCT_Status"]
         row = pd.Series(values)
 
@@ -253,7 +253,7 @@ class test_get_last_year_tract:
         assert result == expected   
 
 
-class test_shpo_coding:
+class Test_shpo_coding:
 
     @pytest.mark.parametrize(
         "last_year, year_prefixes, expected",
@@ -265,5 +265,5 @@ class test_shpo_coding:
             ("2018", ["2021", "2022", "2023"], "1"),# earlier than known list ⇒ "1"
         ],
     )
-    def test_shpo_coding(last_year, year_prefixes, expected):
+    def test_shpo_coding(self, last_year, year_prefixes, expected):
         assert shpo_coding(last_year, year_prefixes) == expected
