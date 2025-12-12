@@ -7,7 +7,9 @@ from Helpers.value_column_processing import (
     add_x_years,
     shpo_coding,
     add_qual_year, 
-    get_last_year_city
+    get_last_year_city,
+    determine_threshold_by_year,
+    get_last_year_tract
 )
 
 
@@ -206,3 +208,48 @@ def test_determine_threshold_by_year_year_as_int_ok():
     threshold_dict = {"2020_MFI": 80000, "2020_MOE": 500}
     result = determine_threshold_by_year(2020, threshold_dict)
     assert result == 80500.0
+
+def test_get_last_year_tract_with_apply():
+    year_columns = ["2019_QCT_Status", "2020_QCT_Status", "2021_QCT_Status"]
+
+    df = pd.DataFrame(
+        {
+            "GEO_ID": ["NY001", "NY002", "NY003", "NY004"],
+            "2019_QCT_Status": ["Q", "NQ", "Q",  "NQ"],
+            "2020_QCT_Status": ["NQ", "Q",  "NQ", "NQ"],
+            "2021_QCT_Status": ["NQ", "NQ",  "Q", "NQ"],
+        }
+    )
+
+    results = df.apply(get_last_year_tract, axis=1, year_columns=year_columns)
+
+    # Row by row expectations:
+    # 001: Q, NQ, NQ          → "2019"
+    # 002: NQ, Q,  NQ         → "2020"  
+    # 003: Q,  NQ, Q          → "2021"
+    # 004: all NQ             → "0"
+
+    assert results.tolist() == ["2019", "2020", "2021", "0"]
+
+@pytest.mark.parametrize(
+    "values, expected",
+    [
+        # latest column Q
+        ({"2019_QCT_Status": "Q", "2020_QCT_Status": "NQ", "2021_QCT_Status": "Q"}, "2021"),
+        # latest is NQ, previous Q → return previous
+        ({"2019_QCT_Status": "NQ", "2020_QCT_Status": "Q", "2021_QCT_Status": "NQ"}, "2020"),
+        # only the first year is Q
+        ({"2019_QCT_Status": "Q", "2020_QCT_Status": "NQ", "2021_QCT_Status": "NQ"}, "2019"),
+        # all are NQ → return "0"
+        ({"2019_QCT_Status": "NQ", "2020_QCT_Status": "NQ", "2021_QCT_Status": "NQ"}, "0"),
+    ],
+)
+def test_get_last_year_tract_single_row(values, expected):
+    year_columns = ["2019_QCT_Status", "2020_QCT_Status", "2021_QCT_Status"]
+    row = pd.Series(values)
+
+    result = get_last_year_tract(row, year_columns)
+
+    assert result == expected   
+
+
