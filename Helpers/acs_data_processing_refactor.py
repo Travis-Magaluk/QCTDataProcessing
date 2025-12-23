@@ -52,6 +52,28 @@ def transform_city_df(raw: pd.DataFrame, keep_all: bool) -> pd.DataFrame:
 
 
 def process_city_data(years, input_dir, output_dir, output_prefix, keep_all):
+    """
+    Read raw ACS city S1701 CSVs for multiple years, transform them, and write processed outputs.
+
+    This is an IO wrapper around `transform_city_df`. For each year, it:
+      1) builds the expected ACS input filename:
+            {input_dir}/ACSST5Y{year}.S1701-Data.csv
+      2) reads the CSV into a DataFrame
+      3) applies `transform_city_df(raw, keep_all=keep_all)`
+      4) writes the transformed DataFrame to:
+            {output_dir}/{output_prefix}_{year}.csv
+
+    Args:
+        years: Iterable of year strings (e.g. ["2020", "2021", "2022"]).
+        input_dir: Directory containing the raw ACS S1701 files.
+        output_dir: Directory to write processed CSV outputs.
+        output_prefix: Prefix for output filenames (e.g. "City" or "City_Unfiltered").
+        keep_all: Passed through to `transform_city_df`. If False, applies the stricter
+            Total/population filters; if True, keeps all city rows after cleaning.
+
+    Returns:
+        None. Writes one output CSV per year.
+    """
     for year in years:
         in_file = f"{input_dir}/ACSST5Y{year}.S1701-Data.csv"
         out_file = f"{output_dir}/{output_prefix}_{year}.csv"
