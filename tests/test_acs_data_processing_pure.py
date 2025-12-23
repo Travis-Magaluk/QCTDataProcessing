@@ -5,6 +5,7 @@ from pandas.testing import assert_frame_equal
 
 from Helpers.acs_data_processing import transform_city_df
 from Helpers.acs_data_processing import transform_tract_df
+from Helpers.acs_data_processing import get_threshold_for_year
 
 
 class TestTransformCityDf:
@@ -223,3 +224,59 @@ class TestTransformTractDf:
         out = transform_tract_df(raw, threshold=999999)
 
         assert out.index.tolist() == [0, 1]
+
+
+class TestGetThresholdForYear:
+    def test_returns_threshold_for_year(self):
+        threshold_dict = {
+            "2020_MFI": 80000,
+            "2020_MOE": 500,
+            "2021_MFI": 90000,
+            "2021_MOE": 1000,
+        }
+
+        result = get_threshold_for_year("2021", threshold_dict)
+
+        assert result == 91000.0
+
+    @pytest.mark.parametrize(
+    "year, expected",
+    [
+        ("2020", 80500.0),
+        ("2021", 91000.0),
+    ],
+)
+    def test_get_threshold_for_year_multiple_years(year, expected):
+        threshold_dict = {
+            "2020_MFI": 80000,
+            "2020_MOE": 500,
+            "2021_MFI": 90000,
+            "2021_MOE": 1000,
+        }
+    
+        assert get_threshold_for_year(year, threshold_dict) == expected
+
+    def test_get_threshold_for_year_delegates_to_value_column_processing(monkeypatch):
+        import Helpers.acs_data_processing as acs
+    
+        def fake_determine_threshold_by_year(year, threshold_dict):
+            return 12345.0
+    
+        monkeypatch.setattr(
+            acs.dp,
+            "determine_threshold_by_year",
+            fake_determine_threshold_by_year,
+        )
+    
+        result = acs.get_threshold_for_year("2022", {})
+    
+        assert result == 12345.0
+
+    def test_get_threshold_for_year_missing_keys_raises():
+        threshold_dict = {
+            "2021_MFI": 90000,
+            # missing 2021_MOE
+        }
+    
+        with pytest.raises(TypeError):
+            get_threshold_for_year("2021", threshold_dict)
