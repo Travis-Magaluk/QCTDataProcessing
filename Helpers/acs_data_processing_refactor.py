@@ -42,6 +42,8 @@ def transform_city_df(raw: pd.DataFrame, keep_all: bool) -> pd.DataFrame:
     # safer “remove city” (handles City/CITY and only at end)
     df["NAME"] = df["NAME"].str.strip().str.replace(r"\s+city$", "", case=False, regex=True)
 
+    df["S1701_C01_001E"] = pd.to_numeric(df["S1701_C01_001E"], errors="coerce").fillna(0).astype(int)
+
     df["Total"] = df["S1701_C03_001E"] + df["S1701_C03_001M"]
 
     if not keep_all:
