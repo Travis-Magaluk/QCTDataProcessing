@@ -117,6 +117,27 @@ def transform_tract_df(raw: pd.DataFrame, threshold: float) -> pd.DataFrame:
 
 
 def get_threshold_for_year(year: str, threshold_dict: Dict[str, int]) -> float:
+    """
+    Retrieve the qualification threshold for a given year.
+
+    This function acts as a thin adapter between the ACS processing logic
+    and the underlying threshold calculation implementation. It delegates
+    to `determine_threshold_by_year` while providing a stable interface for
+    testing, mocking, and future logic changes.
+
+    Args:
+        year: The year for which to retrieve the threshold (e.g. "2021").
+        threshold_dict: Dictionary containing per-year Median Family Income
+            (MFI) and Margin of Error (MOE) values, keyed as
+            "<year>_MFI" and "<year>_MOE".
+
+    Returns:
+        The computed threshold value as a float.
+
+    Raises:
+        Any exception raised by the underlying threshold computation if
+        required keys are missing or invalid.
+    """
     return dp.determine_threshold_by_year(year, threshold_dict)
 
 
