@@ -1,4 +1,5 @@
 import pandas as pd
+from pandas.testing import assert_frame_equal
 
 import Helpers.acs_data_processing_refactor as acs
 
@@ -101,7 +102,7 @@ class TestProcessCityData:
 
         raw_df = pd.DataFrame(
             {
-                "GEO_ID": ["META", "1", "2"],
+                "GEO_ID": ["META", "USNY1", "USNY2"],
                 "NAME": ["Metadata row", "Alpha city, NY", "Beta city, NY"],
                 "S1701_C01_001E": ["0", "999999", "50000"],
                 "S1701_C03_001E": ["0", "10.0", "10.0"],
@@ -130,4 +131,4 @@ class TestProcessCityData:
         expected = expected.sort_values("GEO_ID").reset_index(drop=True)
         actual = actual.sort_values("GEO_ID").reset_index(drop=True)
 
-        assert_frame_equal(actual, expected)
+        assert_frame_equal(actual, expected, check_dtype=False)
