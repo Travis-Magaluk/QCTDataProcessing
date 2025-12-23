@@ -132,3 +132,126 @@ class TestProcessCityData:
         actual = actual.sort_values("GEO_ID").reset_index(drop=True)
 
         assert_frame_equal(actual, expected)
+
+
+import pandas as pd
+import pytest
+from pandas.testing import assert_frame_equal
+
+import Helpers.acs_data_processing_refactor as acs
+
+
+class TestProcessTractDataMulti:
+    def test_raises_file_not_found_when_input_missing(self, tmp_path):
+        input_dir = tmp_path / "raw"
+        output_dir = tmp_path / "out"
+        input_dir.mkdir()
+        output_dir.mkdir()
+
+        with pytest.raises(FileNotFoundError):
+            acs.process_tract_data_multi(
+                years=["2022"],
+                input_dir=str(input_dir),
+                output_dir=str(output_dir),
+                threshold_dict={"2022_MFI": 80000, "2022_MOE": 500},
+            )
+
+    def test_writes_output_and_matches_transform_tract_df(self, tmp_path, monkeypatch):
+        input_dir = tmp_path / "raw"
+        output_dir = tmp_path / "out"
+        input_dir.mkdir()
+        output_dir.mkdir()
+
+        year = "2022"
+        input_file = input_dir / f"ACSDT5Y{year}.B19113-Data.csv"
+        output_file = output_dir / f"Tracts-{year}.csv"
+
+        # Create a tiny raw ACS-like input with a metadata row (row 0) that should be dropped.
+        raw_df = pd.DataFrame(
+            {
+                "GEO_ID": ["META", "1400000US50001000100", "1400000US50001000200", "1400000US50001000300"],
+                "NAME": [
+                    "Metadata row",
+                    "Census Tract 1, Windham County, Vermont",   # keep
+                    "Some Place, Vermont",                       # drop (not a tract)
+                    "Census Tract 2, Windham County, Vermont",   # keep
+                ],
+                "B19113_001E": ["0", "50000", "60000", "250,000+"],  # includes special value
+                "B19113_001M": ["0", "1000", "2000", "***"],         # includes special marker
+                "EXTRA": ["x", "y", "z", "w"],
+            }
+        )
+        raw_df.to_csv(input_file, index=False)
+
+        # Force a known threshold so the test doesn't depend on dp.determine_threshold_by_year here.
+        monkeypatch.setattr(acs, "get_threshold_for_year", lambda y, d: 60000.0)
+
+        # Act
+        acs.process_tract_data_multi(
+            years=[year],
+            input_dir=str(input_dir),
+            output_dir=str(output_dir),
+            threshold_dict={"ignored": 1},
+        )
+
+        assert output_file.exists()
+
+        # Load actual output
+        actual = pd.read_csv(output_file)
+
+        # Build expected output using the same raw file read path as the wrapper uses
+        raw_loaded = pd.read_csv(input_file)
+        expected_df = acs.transform_tract_df(raw_loaded, threshold=60000.0)
+
+        # IMPORTANT: round-trip expected through CSV read to align dtype inference with `actual`
+        expected_path = tmp_path / "expected.csv"
+        expected_df.to_csv(expected_path, index=False)
+        expected = pd.read_csv(expected_path)
+
+        # Compare (dtype differences can still happen across environments; check_dtype=False keeps this robust)
+        assert_frame_equal(actual, expected, check_dtype=False)
+
+    def test_calls_get_threshold_for_each_year_and_writes_each_output(self, tmp_path, monkeypatch):
+        input_dir = tmp_path / "raw"
+        output_dir = tmp_path / "out"
+        input_dir.mkdir()
+        output_dir.mkdir()
+
+        years = ["2021", "2022"]
+
+        # Create input files for both years
+        for year in years:
+            input_file = input_dir / f"ACSDT5Y{year}.B19113-Data.csv"
+            pd.DataFrame(
+                {
+                    "GEO_ID": ["META", "1"],
+                    "NAME": ["Metadata row", "Census Tract 1, X"],
+                    "B19113_001E": ["0", "50000"],
+                    "B19113_001M": ["0", "0"],
+                }
+            ).to_csv(input_file, index=False)
+
+        # Track calls
+        calls = []
+
+        def fake_get_threshold_for_year(year, threshold_dict):
+            calls.append(year)
+            return 999999.0
+
+        monkeypatch.setattr(acs, "get_threshold_for_year", fake_get_threshold_for_year)
+
+        # Act
+        acs.process_tract_data_multi(
+            years=years,
+            input_dir=str(input_dir),
+            output_dir=str(output_dir),
+            threshold_dict={"doesnt": "matter"},
+        )
+
+        # Assert threshold called once per year, in order
+        assert calls == years
+
+        # Assert output files exist
+        for year in years:
+            assert (output_dir / f"Tracts-{year}.csv").exists()
+
