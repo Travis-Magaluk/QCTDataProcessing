@@ -64,7 +64,7 @@ def process_city_data(years, input_dir, output_dir, output_prefix, keep_all):
 TRACT_COLS = ["GEO_ID", "NAME", "B19113_001E", "B19113_001M"]
 
 def transform_tract_df(raw: pd.DataFrame, threshold: float) -> pd.DataFrame:
-     """
+    """
     Transform a raw ACS B19113 tract extract into a cleaned/filtered tract DataFrame
     with derived qualification fields.
 

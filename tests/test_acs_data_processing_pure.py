@@ -245,7 +245,7 @@ class TestGetThresholdForYear:
         ("2021", 91000.0),
     ],
 )
-    def test_get_threshold_for_year_multiple_years(year, expected):
+    def test_get_threshold_for_year_multiple_years(self, year, expected):
         threshold_dict = {
             "2020_MFI": 80000,
             "2020_MOE": 500,
@@ -255,8 +255,8 @@ class TestGetThresholdForYear:
     
         assert get_threshold_for_year(year, threshold_dict) == expected
 
-    def test_get_threshold_for_year_delegates_to_value_column_processing(monkeypatch):
-        import Helpers.acs_data_processing as acs
+    def test_get_threshold_for_year_delegates_to_value_column_processing(self, monkeypatch):
+        import Helpers.acs_data_processing_refactor as acs
     
         def fake_determine_threshold_by_year(year, threshold_dict):
             return 12345.0
@@ -271,7 +271,7 @@ class TestGetThresholdForYear:
     
         assert result == 12345.0
 
-    def test_get_threshold_for_year_missing_keys_raises():
+    def test_get_threshold_for_year_missing_keys_raises(self):
         threshold_dict = {
             "2021_MFI": 90000,
             # missing 2021_MOE
