@@ -1,6 +1,4 @@
 
-
-
 CITY_COLS = ["GEO_ID", "NAME", "S1701_C01_001E", "S1701_C03_001E", "S1701_C03_001M"]
 
 def transform_city_df(raw: pd.DataFrame, keep_all: bool) -> pd.DataFrame:
@@ -61,6 +59,33 @@ def process_city_data(years, input_dir, output_dir, output_prefix, keep_all):
 TRACT_COLS = ["GEO_ID", "NAME", "B19113_001E", "B19113_001M"]
 
 def transform_tract_df(raw: pd.DataFrame, threshold: float) -> pd.DataFrame:
+     """
+    Transform a raw ACS B19113 tract extract into a cleaned/filtered tract DataFrame
+    with derived qualification fields.
+
+    This function is pure (no IO). It:
+      - selects TRACT_COLS
+      - drops the first row (ACS metadata row)
+      - cleans and coerces income estimate and MOE to floats, standardizing special ACS markers:
+          * '250,000+' -> 251000
+          * '2,500-'   -> 2499
+          * '**', '-', '*', '***' -> 0
+      - filters to rows whose NAME starts with "Census Tract" (case-insensitive)
+      - computes:
+          * MFIminusMOE = B19113_001E - B19113_001M
+          * QCT_Status = 'Q' if MFIminusMOE < threshold else 'NQ'
+
+    Args:
+        raw: Raw ACS DataFrame for a given year (must contain TRACT_COLS).
+        threshold: Threshold value used to determine QCT_Status.
+
+    Returns:
+        A cleaned DataFrame with columns TRACT_COLS plus:
+          - MFIminusMOE (float)
+          - QCT_Status (str): 'Q' or 'NQ'
+        Index is reset to 0..n-1.
+    """
+    
     df = raw.loc[:, TRACT_COLS].copy()
     df = df.iloc[1:].copy()
 
