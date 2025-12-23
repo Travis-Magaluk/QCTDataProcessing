@@ -1,11 +1,10 @@
 import numpy as np
 import pandas as pd
 import pytest
-from pandas.testing import assert_frame_equal
 
-from Helpers.acs_data_processing import transform_city_df
-from Helpers.acs_data_processing import transform_tract_df
-from Helpers.acs_data_processing import get_threshold_for_year
+from Helpers.acs_data_processing_refactor import transform_city_df
+from Helpers.acs_data_processing_refactor import transform_tract_df
+from Helpers.acs_data_processing_refactor import get_threshold_for_year
 
 
 class TestTransformCityDf:
