@@ -131,4 +131,4 @@ class TestProcessCityData:
         expected = expected.sort_values("GEO_ID").reset_index(drop=True)
         actual = actual.sort_values("GEO_ID").reset_index(drop=True)
 
-        assert_frame_equal(actual, expected, check_dtype=False)
+        assert_frame_equal(actual, expected)
