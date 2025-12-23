@@ -166,6 +166,33 @@ def get_threshold_for_year(year: str, threshold_dict: Dict[str, int]) -> float:
 
 
 def process_tract_data_multi(years, input_dir, output_dir, threshold_dict):
+    """
+    Process ACS tract-level income data for multiple years and write cleaned outputs.
+
+    For each year in `years`, this function:
+      1) Constructs the expected ACS input filename:
+         "{input_dir}/ACSDT5Y{year}.B19113-Data.csv"
+      2) Validates the input file exists (raises FileNotFoundError if not).
+      3) Reads the raw CSV into a DataFrame.
+      4) Computes the year-specific qualification threshold via `get_threshold_for_year`.
+      5) Cleans/transforms the raw data using `transform_tract_df` (pure transform).
+      6) Writes the processed output to:
+         "{output_dir}/Tracts-{year}.csv"
+
+    Args:
+        years: Iterable of year strings (e.g., ["2020", "2021", "2022"]).
+        input_dir: Directory containing raw ACS tract CSVs.
+        output_dir: Directory to write processed tract outputs.
+        threshold_dict: Dictionary containing per-year threshold inputs (e.g., "<year>_MFI" and "<year>_MOE")
+            used by `get_threshold_for_year`.
+
+    Returns:
+        None. Writes one CSV per year to `output_dir`.
+
+    Raises:
+        FileNotFoundError: If any year’s input file does not exist.
+        Any exception raised by `get_threshold_for_year` or `transform_tract_df` if inputs are invalid.
+    """
     for year in years:
         in_file = f"{input_dir}/ACSDT5Y{year}.B19113-Data.csv"
         out_file = f"{output_dir}/Tracts-{year}.csv"
