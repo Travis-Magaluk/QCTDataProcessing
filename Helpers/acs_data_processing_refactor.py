@@ -4,6 +4,29 @@
 CITY_COLS = ["GEO_ID", "NAME", "S1701_C01_001E", "S1701_C03_001E", "S1701_C03_001M"]
 
 def transform_city_df(raw: pd.DataFrame, keep_all: bool) -> pd.DataFrame:
+    """
+    Transform a raw ACS S1701 city-place extract into a cleaned/filtered city DataFrame.
+
+    This function is pure (no IO). It:
+      - selects CITY_COLS
+      - drops the first row (ACS metadata row)
+      - cleans the two numeric poverty columns (estimate + MOE), coercing special markers to 0
+      - extracts the place name portion before the first comma
+      - keeps only rows whose place name ends with "city" (case-insensitive)
+      - removes a trailing " city"/"City"/"CITY" suffix from the name
+      - computes Total = estimate + MOE
+      - optionally filters to cities meeting minimum Total and maximum population constraints
+
+    Args:
+        raw: Raw ACS DataFrame for a given year (must contain CITY_COLS).
+        keep_all: If True, keeps all city rows after cleaning.
+                  If False, filters to rows where Total >= 15.5 and population < 1,000,000.
+
+    Returns:
+        A cleaned DataFrame with columns CITY_COLS plus:
+          - Total (float): S1701_C03_001E + S1701_C03_001M
+        Index is reset to 0..n-1.
+    """
     df = raw.loc[:, CITY_COLS].copy()
     df = df.iloc[1:].copy()
 
