@@ -2,9 +2,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from Helpers.acs_data_processing_refactor import transform_city_df
-from Helpers.acs_data_processing_refactor import transform_tract_df
-from Helpers.acs_data_processing_refactor import get_threshold_for_year
+from Helpers.acs_data_processing import transform_city_df
+from Helpers.acs_data_processing import transform_tract_df
+from Helpers.acs_data_processing import get_threshold_for_year
 
 
 class TestTransformCityDf:
@@ -256,7 +256,7 @@ class TestGetThresholdForYear:
         assert get_threshold_for_year(year, threshold_dict) == expected
 
     def test_get_threshold_for_year_delegates_to_value_column_processing(self, monkeypatch):
-        import Helpers.acs_data_processing_refactor as acs
+        import Helpers.acs_data_processing as acs
     
         def fake_determine_threshold_by_year(year, threshold_dict):
             return 12345.0
