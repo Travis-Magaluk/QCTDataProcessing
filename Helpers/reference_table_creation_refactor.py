@@ -145,29 +145,30 @@ def add_statewide_row(
       - other non-year columns filled with "N/A"
       - for each year, populate MFI/MOE and computed MFI+MOE and QCT Status note
     """
-    out = df.copy()
 
-    state_row = {col: "N/A" for col in out.columns}
+
+
+    state_row = {col: None for col in df.columns}
     state_row["County"] = "StateWide"
+    state_row["Census Tract"] = "N/A"
 
     for year in year_prefixes:
         mfi = threshold_dictionary.get(f"{year}_MFI", 0)
         moe = threshold_dictionary.get(f"{year}_MOE", 0)
-        state_row[f"Median Family Income {year}"] = format_currency(mfi)
-        state_row[f"Median Family Income MOE {year}"] = format_currency(moe)
+        state_row[f"Median Family Income {year}"] = mfi
+        state_row[f"Median Family Income MOE {year}"] = moe
 
-        # Some runs may or may not have this column depending on earlier steps; set if present.
-        mfi_plus_col = f"MFI Plus MOE {year}"
-        if mfi_plus_col in out.columns:
-            state_row[mfi_plus_col] = format_currency(mfi + moe)
+        state_row[f"MFI Plus MOE {year}"] = (
+            mfi + moe if mfi is not None and moe is not None else None
+        )
 
-        qct_col = f"QCT Status {year}"
-        if qct_col in out.columns:
-            state_row[qct_col] = "Statewide threshold: MFI + MOE used for eligibility comparison"
+        state_row[f"QCT Status {year}"] = (
+            "Statewide threshold: MFI + MOE used for eligibility comparision"
+        )
 
     state_df = pd.DataFrame([state_row])
-    out = pd.concat([state_df, out], ignore_index=True)
-    return out
+
+    return pd.concat([state_df, df], ignore_index=True)
 
 
 def build_tract_reference_table(
@@ -181,10 +182,11 @@ def build_tract_reference_table(
     Expects each per-year DataFrame to include:
       GEO_ID, NAME, B19113_001E, B19113_001M, MFIminusMOE, QCT_Status
     """
-    renamed: Dict[str, pd.DataFrame] = {
-        year: rename_tract_columns_prepare_for_merge(dfs_by_year[year], year)
-        for year in year_prefixes
-    }
+    renamed = {}
+    for year in year_prefixes: 
+        df = dfs_by_year[year].copy()
+        df = rename_tract_columns_prepare_for_merge(df, year)
+        renamed[year] = df
 
     merged_df = renamed[year_prefixes[0]].copy()
     for year in year_prefixes[1:]:
@@ -202,24 +204,12 @@ def build_tract_reference_table(
     merged_df = merged_df.drop(columns=name_columns[1:])
 
     # Extract county and census tract number from NAME column
-    new_cols = merged_df["NAME"].str.extract(r"Census Tract (\d+\.?\d*), ([^,]+) County")
-    new_cols.columns = ["Census Tract", "County"]
+    extracted = merged_df["NAME"].str.extract(r"Census Tract (\d+\.?\d*), ([^,]+) County")
+    extracted.columns = ["Census Tract", "County"]
 
     merged_df = merged_df.drop(columns=["NAME", "GEO_ID"])
-    for i, col in enumerate(new_cols.columns):
-        merged_df.insert(0, col, new_cols[col])
-
-    # Format float columns as currency (matches prior behavior)
-    for col in merged_df.columns:
-        if merged_df[col].dtype == "float64":
-            merged_df[col] = merged_df[col].apply(format_currency)
-
-    # Insert statewide row at top (matches prior behavior)
-    merged_df = add_statewide_row(
-        merged_df,
-        year_prefixes=year_prefixes,
-        threshold_dictionary=threshold_dictionary,
-    )
+    merged_df.insert(0, "County", extracted["County"])
+    merged_df.insert(0, "Census Tract", extracted["Census Tract"])
 
     return merged_df
 
