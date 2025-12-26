@@ -352,8 +352,9 @@ def build_tract_reference_table(
         raise KeyError("Expected GEO_ID column in merged_df before dropping.")
 
     merged_df = merged_df.drop(columns=["NAME", "GEO_ID"])
-    merged_df.insert(0, "County", extracted["County"])
+
     merged_df.insert(0, "Census Tract", extracted["Census Tract"])
+    merged_df.insert(0, "County", extracted["County"].astype("string"))
 
     return merged_df
 
