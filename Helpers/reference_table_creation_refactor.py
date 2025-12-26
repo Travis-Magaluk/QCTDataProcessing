@@ -146,8 +146,6 @@ def add_statewide_row(
       - for each year, populate MFI/MOE and computed MFI+MOE and QCT Status note
     """
 
-
-
     state_row = {col: None for col in df.columns}
     state_row["County"] = "StateWide"
     state_row["Census Tract"] = "N/A"
@@ -161,69 +159,77 @@ def add_statewide_row(
         state_row[f"MFI Plus MOE {year}"] = (
             mfi + moe if mfi is not None and moe is not None else None
         )
-
-        state_row[f"QCT Status {year}"] = (
-            "Statewide threshold: MFI + MOE used for eligibility comparision"
-        )
+        state_row[f"QCT Status {year}"] = "Statewide threshold: MFI + MOE used for eligibility comparison"
 
     state_df = pd.DataFrame([state_row])
 
     return pd.concat([state_df, df], ignore_index=True)
 
 
-def build_tract_reference_table(
-    dfs_by_year: Dict[str, pd.DataFrame],
+def create_tracts_reference_table(
+    year_prefixes: List[str],
+    input_directory: str,
+    output_directory: str,
+    output_filename: str,
+    threshold_dictionary: Dict[str, int],
+) -> pd.DataFrame:
+    """
+    IO wrapper: reads per-year tract CSVs, builds + formats the table, writes Excel, returns DataFrame.
+
+    Workflow:
+      1) Read CSVs into dfs_by_year
+      2) build_tract_reference_table (pure merge + extraction)
+      3) format_tract_reference_table_for_excel (pure; inserts statewide row)
+      4) Write Excel
+
+    Returns:
+        pd.DataFrame: Final tract reference table (including statewide row).
+    """
+    csv_files = [f"{input_directory}{year}.csv" for year in year_prefixes]
+    dfs_by_year = {
+        year_prefixes[i]: pd.read_csv(csv_files[i])
+        for i in range(len(year_prefixes))
+    }
+
+    merged = build_tract_reference_table(
+        dfs_by_year=dfs_by_year,
+        year_prefixes=year_prefixes,
+        threshold_dictionary=threshold_dictionary,
+    )
+
+    formatted = format_tract_reference_table_for_excel(
+        merged,
+        year_prefixes=year_prefixes,
+        threshold_dictionary=threshold_dictionary,
+    )
+
+    formatted.to_excel(f"{output_directory}{output_filename}", index=False, engine="openpyxl")
+    return formatted
+
+
+def format_tract_reference_table_for_excel(
+    df: pd.DataFrame,
     year_prefixes: List[str],
     threshold_dictionary: Dict[str, int],
 ) -> pd.DataFrame:
     """
-    Build the merged tract reference table from already-loaded, per-year tract DataFrames.
+    Final formatting / enrichment step for the tracts reference table.
 
-    Expects each per-year DataFrame to include:
-      GEO_ID, NAME, B19113_001E, B19113_001M, MFIminusMOE, QCT_Status
+    Current responsibilities:
+      - Insert the statewide threshold row at the top (numeric values preserved)
+      - (No currency formatting; keep numeric types for Excel formatting later)
+
+    Args:
+        df: Tract reference table from build_tract_reference_table (no statewide row yet).
+        year_prefixes: Ordered list of years included in the table.
+        threshold_dictionary: Dict containing "<year>_MFI" and "<year>_MOE" values.
+
+    Returns:
+        pd.DataFrame: Table with the statewide row inserted at the top.
     """
-    renamed = {}
-    for year in year_prefixes: 
-        df = dfs_by_year[year].copy()
-        df = rename_tract_columns_prepare_for_merge(df, year)
-        renamed[year] = df
-
-    merged_df = renamed[year_prefixes[0]].copy()
-    for year in year_prefixes[1:]:
-        merged_df = pd.merge(
-            merged_df,
-            renamed[year],
-            on="GEO_ID",
-            suffixes=("", f"_dup{year}"),
-            how="outer",
-        )
-
-    # Consolidate NAME columns and remove duplicates
-    name_columns = [col for col in merged_df.columns if "NAME" in col]
-    merged_df["NAME"] = merged_df[name_columns].bfill(axis=1).iloc[:, 0]
-    merged_df = merged_df.drop(columns=name_columns[1:])
-
-    # Extract county and census tract number from NAME column
-    extracted = merged_df["NAME"].str.extract(r"Census Tract (\d+\.?\d*), ([^,]+) County")
-    extracted.columns = ["Census Tract", "County"]
-
-    merged_df = merged_df.drop(columns=["NAME", "GEO_ID"])
-    merged_df.insert(0, "County", extracted["County"])
-    merged_df.insert(0, "Census Tract", extracted["Census Tract"])
-
-    return merged_df
-
-
-def format_tract_reference_table_for_excel(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Final formatting hook for tracts reference table.
-
-    Currently a pass-through because the existing implementation already:
-      - formatted float columns as currency strings
-      - inserted statewide row
-    Kept as a separate pure function for symmetry and future formatting needs.
-    """
-    return df.copy()
+    out = df.copy()
+    out = add_statewide_row(out, year_prefixes=year_prefixes, threshold_dictionary=threshold_dictionary)
+    return out
 
 
 # ---------- IO wrappers (thin) ----------
