@@ -160,7 +160,7 @@ def add_statewide_row(
 
         state_row[f"Median Family Income {year}"] = mfi
         state_row[f"Median Family Income MOE {year}"] = moe
-        state_row[f"MFI Plus MOE {year}"] = mfi + moe
+        state_row[f"MFI Minus MOE {year}"] = mfi + moe
         state_row[f"QCT Status {year}"] = (
             "Statewide threshold: MFI + MOE used for eligibility comparison"
         )
@@ -304,7 +304,6 @@ def create_tracts_reference_table(
     merged = build_tract_reference_table(
         dfs_by_year=dfs_by_year,
         year_prefixes=year_prefixes,
-        threshold_dictionary=threshold_dictionary,
     )
 
     formatted = format_tract_reference_table_for_excel(
