@@ -10,13 +10,24 @@ import pandas as pd
 
 def rename_city_columns_prepare_for_merge(dataframe: pd.DataFrame, year: str) -> pd.DataFrame:
     """
-    Rename raw city columns to year-stamped, human-readable names.
+    Rename raw city-level ACS columns to year-stamped, human-readable names.
 
-    Mapping:
+    This is a pure helper function intended to be called prior to merging
+    multiple years of city data. It preserves all data types and leaves
+    any non-mapped columns unchanged.
+
+    Column mapping:
       - S1701_C01_001E -> Population {year}
       - S1701_C03_001E -> Percent Poverty {year}
       - S1701_C03_001M -> Poverty MOE {year}
       - Total          -> Total Percent Poverty {year}
+
+    Args:
+        dataframe: City-level DataFrame with raw ACS column names.
+        year: Year string used to suffix renamed columns (e.g. "2021").
+
+    Returns:
+        pd.DataFrame: DataFrame with selected columns renamed for safe merging.
     """
     rename_dictionary = {
         "S1701_C01_001E": f"Population {year}",
@@ -29,13 +40,26 @@ def rename_city_columns_prepare_for_merge(dataframe: pd.DataFrame, year: str) ->
 
 def rename_tract_columns_prepare_for_merge(dataframe: pd.DataFrame, year: str) -> pd.DataFrame:
     """
-    Rename raw tract columns to year-stamped, human-readable names.
+    Rename tract-level ACS columns to year-stamped, human-readable names for merging.
 
-    Mapping:
-      - B19113_001E  -> Median Family Income {year}
-      - B19113_001M  -> Median Family Income MOE {year}
-      - MFIminusMOE  -> MFI Minus MOE {year}
-      - QCT_Status   -> QCT Status {year}
+    This is a pure helper used before merging multiple years into a reference table.
+    It renames (when present) the standard tract output columns to include the year:
+
+      - B19113_001E  -> "Median Family Income {year}"
+      - B19113_001M  -> "Median Family Income MOE {year}"
+      - MFIminusMOE  -> "MFI Minus MOE {year}"
+      - QCT_Status   -> "QCT Status {year}"
+
+    Notes:
+        - Columns not present in `dataframe` are ignored (pandas `rename` behavior).
+        - The returned DataFrame preserves numeric types; only column labels change.
+
+    Args:
+        dataframe: Tract DataFrame for a single year (typically the output of tract processing).
+        year: Year label to append to renamed columns (e.g., "2021").
+
+    Returns:
+        A new DataFrame with updated column names.
     """
     rename_dictionary = {
         "B19113_001E": f"Median Family Income {year}",
@@ -45,12 +69,6 @@ def rename_tract_columns_prepare_for_merge(dataframe: pd.DataFrame, year: str) -
     }
     return dataframe.rename(columns=rename_dictionary)
 
-
-def format_currency(amount: float) -> str:
-    """Format a numeric amount as currency with $ and comma separators, no decimals."""
-    return "${:,.0f}".format(amount)
-
-
 # ---------- City: build + format (pure) ----------
 
 def build_city_reference_table(
@@ -58,26 +76,60 @@ def build_city_reference_table(
     year_prefixes: List[str],
 ) -> pd.DataFrame:
     """
-    Build the merged city reference table from already-loaded, per-year city DataFrames.
+    Build a merged city reference table from already-loaded per-year city DataFrames.
 
-    Expects each per-year DataFrame to include:
-      GEO_ID, NAME, S1701_C01_001E, S1701_C03_001E, S1701_C03_001M, Total
+    This is a pure transformation function (no file I/O). It takes a mapping of
+    year -> processed city DataFrame and produces a single merged table.
+
+    For each year, the per-year DataFrame is expected to include at least:
+      - GEO_ID (join key)
+      - NAME (place name, already cleaned)
+      - S1701_C01_001E (population)
+      - S1701_C03_001E (percent poverty estimate)
+      - S1701_C03_001M (percent poverty margin of error)
+      - Total (estimate + MOE)
+
+    The function:
+      1) Renames year-specific numeric columns using `rename_city_columns_prepare_for_merge`
+         so each year’s values have distinct, year-labeled column names.
+      2) Merges all years on GEO_ID using an outer join.
+      3) Adds a per-year qualification flag column:
+           'Qualify <year>' = "Q" if 'Total Percent Poverty <year>' >= 15.5 else "NQ"
+      4) Consolidates NAME columns created during merges by backfilling across them,
+         keeping a single NAME column.
+
+    Notes / assumptions:
+      - `year_prefixes` defines merge order and the naming of output columns.
+      - Outer joins preserve cities that appear in some years but not others.
+      - This function does not drop GEO_ID or rename NAME -> City; that is handled
+        by the formatting/output-stage function.
+
+    Args:
+        dfs_by_year: Dictionary mapping year strings to per-year processed city DataFrames.
+        year_prefixes: Ordered list of years to include (must exist as keys in dfs_by_year).
+
+    Returns:
+        pd.DataFrame: Merged city reference table. Contains GEO_ID, NAME, per-year
+        renamed numeric columns, and per-year 'Qualify <year>' columns.
     """
-    # Rename columns for each year's DataFrame
     renamed: Dict[str, pd.DataFrame] = {
-        year: rename_city_columns_prepare_for_merge(dfs_by_year[year], year)
+        year: rename_city_columns_prepare_for_merge(dfs_by_year[year].copy(), year)
         for year in year_prefixes
     }
 
     merged_df = renamed[year_prefixes[0]].copy()
 
-    # Add qualify column for first year
     first_year = year_prefixes[0]
-    merged_df[f"Qualify {first_year}"] = merged_df[f"Total Percent Poverty {first_year}"].apply(
-        lambda x: "Q" if x >= 15.5 else "NQ"
+
+    # ensure numeric for qualify calc
+    merged_df[f"Total Percent Poverty {first_year}"] = pd.to_numeric(
+        merged_df[f"Total Percent Poverty {first_year}"], errors="coerce"
     )
 
-    # Merge remaining years + qualify columns
+    merged_df[f"Qualify {first_year}"] = merged_df[f"Total Percent Poverty {first_year}"].apply(
+        lambda x: "Q" if pd.notna(x) and x >= 15.5 else "NQ"
+    )
+
     for year in year_prefixes[1:]:
         merged_df = pd.merge(
             merged_df,
@@ -86,11 +138,16 @@ def build_city_reference_table(
             suffixes=("", f"_dup{year}"),
             how="outer",
         )
-        merged_df[f"Qualify {year}"] = merged_df[f"Total Percent Poverty {year}"].apply(
-            lambda x: "Q" if x >= 15.5 else "NQ"
+
+        merged_df[f"Total Percent Poverty {year}"] = pd.to_numeric(
+            merged_df[f"Total Percent Poverty {year}"], errors="coerce"
         )
 
-    # Consolidate NAME columns and remove duplicates
+        merged_df[f"Qualify {year}"] = merged_df[f"Total Percent Poverty {year}"].apply(
+            lambda x: "Q" if pd.notna(x) and x >= 15.5 else "NQ"
+        )
+
+    # Consolidate NAME columns
     name_columns = [col for col in merged_df.columns if "NAME" in col]
     merged_df["NAME"] = merged_df[name_columns].bfill(axis=1).iloc[:, 0]
     merged_df = merged_df.drop(columns=name_columns[1:])
@@ -101,34 +158,60 @@ def build_city_reference_table(
 def format_city_reference_table_for_excel(
     df: pd.DataFrame,
     year_prefixes: List[str],
+    round_one_decimal: bool = True,
 ) -> pd.DataFrame:
     """
-    Apply formatting rules for the city reference table:
-      - round float columns to 1 decimal (as strings, matching current behavior)
-      - format population columns with comma separators
-      - rename NAME -> City
-      - drop GEO_ID
+    Prepare a merged city reference table for export to Excel.
+
+    This is a pure formatting/presentation function (no file I/O). It takes the
+    merged DataFrame produced by `build_city_reference_table` and applies final
+    structural tweaks for a clean Excel sheet.
+
+    Typical responsibilities in this step include:
+      - Renaming columns intended for display (e.g., NAME -> City)
+      - Reordering columns if desired
+      - Optionally dropping internal identifiers (e.g., GEO_ID) if not needed
+      - Ensuring numeric values remain numeric (int/float), leaving number/currency
+        formatting to Excel rather than converting values to strings
+
+    IMPORTANT:
+      - This function should NOT change the underlying meaning of the data.
+      - If you choose to keep GEO_ID for traceability, you can skip dropping it.
+      - If you later add Excel formatting rules (currency/commas/decimals), do that
+        in Excel (or via openpyxl styling), not by converting numbers to strings here.
+
+    Args:
+        df: The merged city reference table produced by `build_city_reference_table`.
+        year_prefixes: Ordered list of years included in the table (useful if you
+            want to reorder columns in a year-consistent way).
+
+    Returns:
+        pd.DataFrame: A DataFrame suitable for writing to Excel, with cleaned
+        display column names and numeric types preserved.
     """
     out = df.copy()
 
-    # Round floating point columns to 1 decimal place (string formatting to preserve prior output behavior)
-    float_columns = out.select_dtypes(include=["float64"]).columns
-    out[float_columns] = out[float_columns].apply(
-        lambda col: col.map(lambda x: f"{x:.1f}" if pd.notnull(x) else "")
-    )
-
-    # Format population columns with comma separators
-    population_columns = [col for col in out.columns if "Population" in col]
+    # 1) Ensure population columns are numeric ints (nullable)
+    population_columns = [col for col in out.columns if col.startswith("Population ")]
     for col in population_columns:
-        out[col] = out[col].apply(lambda x: "{:,}".format(int(x)) if pd.notnull(x) else x)
+        out[col] = pd.to_numeric(out[col], errors="coerce").astype("Int64")
 
-    # Rename 'NAME' to 'City' and remove 'GEO_ID'
+    # 2) Ensure poverty columns are numeric floats
+    poverty_like_prefixes = ("Percent Poverty ", "Poverty MOE ", "Total Percent Poverty ")
+    poverty_columns = [c for c in out.columns if c.startswith(poverty_like_prefixes)]
+    for col in poverty_columns:
+        out[col] = pd.to_numeric(out[col], errors="coerce")
+
+    # 3) Optional: round poverty-related numeric columns to 1 decimal (still numeric)
+    if round_one_decimal:
+        out[poverty_columns] = out[poverty_columns].round(1)
+
+    # 4) Rename and drop
     out.rename(columns={"NAME": "City"}, inplace=True)
     if "GEO_ID" in out.columns:
         out = out.drop(columns=["GEO_ID"])
 
     return out
-
 
 # ---------- Tracts: build + format + statewide row (pure) ----------
 
@@ -141,14 +224,40 @@ def add_statewide_row(
     """
     Insert a 'StateWide' summary row at the top of the tract reference table.
 
-    - County = "StateWide"
-    - Census Tract = "N/A"
-    - For each year, populate:
-        * Median Family Income {year}
-        * Median Family Income MOE {year}
-        * MFI Plus MOE {year}
-        * QCT Status {year} note
-    Numeric values are preserved (no currency formatting).
+    This function prepends a synthetic statewide row used as a reference
+    threshold for eligibility comparisons.
+
+    Behavior:
+      - Sets County = "StateWide"
+      - Sets Census Tract = "N/A"
+      - For each year, populates:
+          * Median Family Income {year}
+          * Median Family Income MOE {year}
+          * MFI Minus MOE {year}  ← NOTE: value is actually MFI + MOE
+          * QCT Status {year} explanatory note
+
+    IMPORTANT NAMING NOTE:
+      The column labeled "MFI Minus MOE {year}" is intentionally populated
+      with (MFI + MOE), not (MFI − MOE).
+
+      This naming mismatch is deliberate and exists to preserve column
+      alignment, merge stability, and formatting consistency with the
+      per-tract data during concatenation and downstream Excel handling.
+
+      The semantic distinction is intended to be clarified via a bolded
+      note or annotation in the final Excel output.
+
+    Numeric values are preserved as numeric types (no currency formatting).
+
+    Args:
+        df: Tract reference table without a statewide row.
+        year_prefixes: Ordered list of years included in the table.
+        threshold_dictionary: Dictionary containing "<year>_MFI" and
+            "<year>_MOE" values.
+
+    Returns:
+        pd.DataFrame: Tract reference table with the statewide row inserted
+        at the top.
     """
     state_row = {col: None for col in df.columns}
     state_row["County"] = "StateWide"
@@ -176,23 +285,35 @@ def build_tract_reference_table(
     Build the merged tract reference table from already-loaded, per-year tract DataFrames.
 
     Pure function (no IO). This function:
-      1) Renames per-year tract columns to year-specific names (e.g., "Median Family Income 2021")
-      2) Outer-merges all years on GEO_ID
-      3) Consolidates duplicated NAME columns into one
-      4) Extracts "Census Tract" and "County" from NAME
-      5) Drops GEO_ID and NAME, and inserts the extracted fields at the front
+      1) Renames per-year tract columns to year-specific names using
+         `rename_tract_columns_prepare_for_merge` (e.g., "Median Family Income 2021",
+         "QCT Status 2021", etc.).
+      2) Outer-merges all years on GEO_ID (preserves tracts that appear in some years but not others).
+      3) Consolidates duplicated NAME columns into a single NAME by taking the first non-null value
+         across NAME-like columns.
+      4) Extracts "Census Tract" and "County" from NAME via regex.
+      5) Drops GEO_ID and NAME, and inserts the extracted fields at the front.
 
-    Expects each per-year DataFrame to include at least:
+    Expected input (per year):
       - GEO_ID
       - NAME  (e.g. "Census Tract 12.34, Albany County, New York")
-      - B19113_001E, B19113_001M, MFIminusMOE, QCT_Status (or whatever your rename function maps)
+      - Columns required by `rename_tract_columns_prepare_for_merge`
+        (typically: B19113_001E, B19113_001M, MFIminusMOE, QCT_Status)
 
     Args:
         dfs_by_year: Mapping of year -> processed tract DataFrame.
-        year_prefixes: Ordered list of years that determines merge order and renaming.
+        year_prefixes: Ordered list of years (strings). Order determines merge order and the
+            year suffixes applied by renaming.
 
     Returns:
-        pd.DataFrame: Merged tract reference table with numeric columns preserved.
+        pd.DataFrame: Tract reference table with:
+          - "Census Tract" and "County" as the first columns
+          - Remaining columns as year-specific numeric fields (left numeric; no currency formatting)
+
+    Notes:
+        - If the NAME regex does not match a row, the extracted "Census Tract" / "County" values
+          will be NaN for that row.
+        - This function raises a KeyError if no NAME column is present after merge.
     """
     # 1) Rename columns per year
     renamed: Dict[str, pd.DataFrame] = {}
@@ -245,9 +366,17 @@ def format_tract_reference_table_for_excel(
     """
     Final enrichment step for the tracts reference table.
 
-    Current responsibilities:
-      - Insert the statewide threshold row at the top
-      - Preserve numeric types (no currency formatting)
+    Responsibilities:
+      - Insert a statewide threshold summary row at the top of the table
+      - Preserve numeric types (no currency or string formatting)
+
+    Expects:
+      - A tract reference table produced by `build_tract_reference_table`
+        (no statewide row yet, numeric columns intact)
+
+    Returns:
+      - A DataFrame identical to the input, with an additional
+        'StateWide' row prepended.
     """
     out = df.copy()
     out = add_statewide_row(
@@ -267,7 +396,29 @@ def create_city_reference_table(
     output_filename: str,
 ) -> pd.DataFrame:
     """
-    IO wrapper: reads per-year city CSVs, builds + formats the table, writes Excel, returns DataFrame.
+    Create the city reference table and write it to an Excel file.
+
+    This is a thin I/O wrapper that orchestrates the workflow:
+      1) Read per-year processed city CSVs from disk into DataFrames
+      2) Build the merged city reference table (pure transform)
+      3) Apply final formatting for Excel (pure transform)
+      4) Write the final DataFrame to an Excel file
+
+    This design intentionally keeps I/O separate from transformations to make
+    unit tests simpler and faster:
+      - `build_city_reference_table` and `format_city_reference_table_for_excel`
+        can be tested with in-memory DataFrames.
+      - This wrapper can be tested with temporary directories/files.
+
+    Args:
+        year_prefixes: Ordered list of years to include (e.g., ["2020", "2021", "2022"]).
+        input_directory: Directory (or prefix path) containing per-year CSV files.
+            Each file is expected at: f"{input_directory}{year}.csv"
+        output_directory: Directory where the Excel file will be written.
+        output_filename: Name of the Excel file to write (e.g., "CityReference.xlsx").
+
+    Returns:
+        pd.DataFrame: The final reference table written to Excel.
     """
     csv_files = [f"{input_directory}{year}.csv" for year in year_prefixes]
     dfs_by_year = {year_prefixes[i]: pd.read_csv(csv_files[i]) for i in range(len(year_prefixes))}
@@ -286,14 +437,33 @@ def create_tracts_reference_table(
     threshold_dictionary: Dict[str, int],
 ) -> pd.DataFrame:
     """
-    IO wrapper: reads per-year tract CSVs, builds + formats the table,
-    writes Excel, returns the final DataFrame.
+    IO wrapper that builds the tract-level reference table and writes it to Excel.
+
+    This function orchestrates file IO while delegating all transformation
+    logic to pure helper functions.
 
     Workflow:
-      1) Read CSVs into dfs_by_year
-      2) build_tract_reference_table (pure)
-      3) format_tract_reference_table_for_excel (pure; inserts statewide row)
-      4) Write Excel
+      1) Read per-year processed tract CSVs into dfs_by_year
+         (each CSV is expected to contain GEO_ID, NAME, and per-year tract metrics)
+      2) build_tract_reference_table (pure: merge + extract tract/county)
+      3) format_tract_reference_table_for_excel
+         (pure: inserts statewide threshold row; preserves numeric types)
+      4) Write the final table to Excel
+
+    Args:
+        year_prefixes: Ordered list of years corresponding to input CSV files.
+        input_directory: Directory containing per-year tract CSVs.
+        output_directory: Directory where the Excel file will be written.
+        output_filename: Name of the output Excel file.
+        threshold_dictionary: Dictionary containing state-level MFI and MOE values
+            keyed as "<year>_MFI" and "<year>_MOE".
+
+    Returns:
+        pd.DataFrame: Final tract reference table including the statewide row,
+        with numeric columns preserved for downstream Excel formatting.
+
+    Raises:
+        FileNotFoundError: If any expected input CSV file is missing.
     """
     csv_files = [f"{input_directory}{year}.csv" for year in year_prefixes]
     dfs_by_year = {
