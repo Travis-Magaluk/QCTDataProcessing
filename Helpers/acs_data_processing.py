@@ -1,215 +1,208 @@
 import pandas as pd
-from typing import List, Dict
-import os
+from typing import Dict
+import os 
 import Helpers.value_column_processing as dp
 
 
-def process_city_data(years: list[str], input_dir: str, output_dir: str, output_prefix: str, keep_all: bool):
+CITY_COLS = ["GEO_ID", "NAME", "S1701_C01_001E", "S1701_C03_001E", "S1701_C03_001M"]
+
+def transform_city_df(raw: pd.DataFrame, keep_all: bool) -> pd.DataFrame:
     """
-    Processes city-level data from ACS CSV files, cleans and filters it, 
-    and saves the processed data to separate CSV files for each year.
+    Transform a raw ACS S1701 city-place extract into a cleaned/filtered city DataFrame.
+
+    This function is pure (no IO). It:
+      - selects CITY_COLS
+      - drops the first row (ACS metadata row)
+      - cleans the two numeric poverty columns (estimate + MOE), coercing special markers to 0
+      - extracts the place name portion before the first comma
+      - keeps only rows whose place name ends with "city" (case-insensitive)
+      - removes a trailing " city"/"City"/"CITY" suffix from the name
+      - computes Total = estimate + MOE
+      - optionally filters to cities meeting minimum Total and maximum population constraints
 
     Args:
-        years (list[str]): List of years to process (e.g., ["2020", "2021", "2022"]).
-        input_dir (str): Directory path containing raw input CSV files.
-        output_dir (str): Directory path to save processed CSV files.
-        output_prefix (str): Prefix for the output filename - the prefix will be followed by the year. 
-        keep_all (bool)
+        raw: Raw ACS DataFrame for a given year (must contain CITY_COLS).
+        keep_all: If True, keeps all city rows after cleaning.
+                  If False, filters to rows where Total >= 15.5 and population < 1,000,000.
 
-    Process:
-        1. Reads ACS CSV files for specified years.
-        2. Filters relevant columns: GEO_ID, NAME, and specific S1701 variables.
-        3. Cleans and transforms data:
-            - Standardizes missing values and converts numeric columns.
-            - Extracts and simplifies city names from the NAME column.
-        4. Filters data to include only rows for cities with:
-            - A combined population estimate (`Total`) of 15 or more.
-            - A total population (`S1701_C01_001E`) less than 1,000,000.
-        5. Saves cleaned data to output CSV files, one per year.
-
-    Output:
-        The cleaned and filtered data for each year is saved as a CSV file in the specified output directory.
-
-    Example:
-        process_city_data(
-            years=["2020", "2021", "2022"],
-            input_dir="./Raw Data/ACS Cities",
-            output_dir="./Processed Data/Cities"
-        )
+    Returns:
+        A cleaned DataFrame with columns CITY_COLS plus:
+          - Total (float): S1701_C03_001E + S1701_C03_001M
+        Index is reset to 0..n-1.
     """
-    for year in years:
-        # input and output file paths
-        in_file = f'{input_dir}/ACSST5Y{year}.S1701-Data.csv'
-        out_file = f'{output_dir}/{output_prefix}_{year}.csv'
+    df = raw.loc[:, CITY_COLS].copy()
+    df = df.iloc[1:].copy()
 
-        # Read the CSV file
-        df = pd.read_csv(in_file)
+    for col in ["S1701_C03_001E", "S1701_C03_001M"]:
+        df[col] = df[col].replace(["**", "-", "*"], "0").fillna("0").astype(float)
 
-        # Select relevant columns
-        cols_to_keep = cols_to_keep = ['GEO_ID', 'NAME',"S1701_C01_001E", 'S1701_C03_001E', 'S1701_C03_001M']
-        df = df[cols_to_keep]
+    df["NAME"] = df["NAME"].astype(str).str.split(",", n=1).str[0]
+    df = df[df["NAME"].str.strip().str.lower().str.endswith("city")].copy()
 
-        # Skip the first row (metadata/header row)
-        df = df.iloc[1:]
+    # safer “remove city” (handles City/CITY and only at end)
+    df["NAME"] = df["NAME"].str.strip().str.replace(r"\s+city$", "", case=False, regex=True)
 
-        # Clean numeric column by replacing invalid values and converting to float
-        df['S1701_C03_001E'] = df['S1701_C03_001E'].replace(["**", "-", "*"], '0').fillna(0).astype(float)
-        df['S1701_C03_001M'] = df['S1701_C03_001M'].replace(["**", "-", "*"], '0').fillna(0).astype(float)
+    df["S1701_C01_001E"] = pd.to_numeric(df["S1701_C01_001E"], errors="coerce").fillna(0).astype('int64')
 
-        # Extract the city name by splitting at the first comma
-        df["NAME"] = df['NAME'].str.split(',', n=1).str[0]
+    df["Total"] = df["S1701_C03_001E"] + df["S1701_C03_001M"]
 
-        # Filter rows for entries ending with 'city' (case insensitive)
-        df = df[df["NAME"].str.strip().str.lower().str.endswith('city')]
+    if not keep_all:
+        df = df[df["Total"] >= 15.5].copy()
+        df = df[df["S1701_C01_001E"].astype(int) < 1_000_000].copy()
 
-        # Remove the word 'city' from the NAME column
-        df["NAME"]= df['NAME'].str.replace(' city', '')
-
-        # Calculate the total estimate plus margin of error
-        df['Total'] = df['S1701_C03_001E'] + df['S1701_C03_001M']
-
-        if keep_all is False:
-            # Filter rows with a Total >= 15 and population < 1,000,000
-            df = df[df['Total'] >= 15.5]
-            df = df[df['S1701_C01_001E'].astype(int) < 1000000]
-
-        # Save the processed DataFrame to a CSV file
-        df.to_csv(out_file, index=False)
-        print(f'Processed data for year {year}, saved to {out_file}')
+    return df.reset_index(drop=True)
 
 
-
-
-
-def process_tract_data_multi(years: List[str], input_dir: str, output_dir: str, threshold_dict: Dict[str, int]):
+def process_city_data(years, input_dir, output_dir, output_prefix, keep_all):
     """
-    Processes multiple CSV files based on years, applying the same data cleaning and processing logic.
+    Read raw ACS city S1701 CSVs for multiple years, transform them, and write processed outputs.
+
+    This is an IO wrapper around `transform_city_df`. For each year, it:
+      1) builds the expected ACS input filename:
+            {input_dir}/ACSST5Y{year}.S1701-Data.csv
+      2) reads the CSV into a DataFrame
+      3) applies `transform_city_df(raw, keep_all=keep_all)`
+      4) writes the transformed DataFrame to:
+            {output_dir}/{output_prefix}_{year}.csv
 
     Args:
-        years (list): List of years to process, e.g., ['2020', '2021', '2022'].
-        input_dir (str): Directory path containing raw input CSV files.
-        output_dir (str): Directory path to save processed CSV files.
-        threshold (int): Threshold value for calculating QCT_Status.
+        years: Iterable of year strings (e.g. ["2020", "2021", "2022"]).
+        input_dir: Directory containing the raw ACS S1701 files.
+        output_dir: Directory to write processed CSV outputs.
+        output_prefix: Prefix for output filenames (e.g. "City" or "City_Unfiltered").
+        keep_all: Passed through to `transform_city_df`. If False, applies the stricter
+            Total/population filters; if True, keeps all city rows after cleaning.
 
-    Process:
-        1. Reads raw data files for each year.
-        2. Cleans and formats relevant columns, replacing invalid values.
-        3. Filters rows corresponding to Census tracts.
-        4. Calculates new columns, including `MFIminusMOE` and `QCT_Status`.
-        5. Saves processed data to specified output directory.
+    Returns:
+        None. Writes one output CSV per year.
     """
     for year in years:
-        # Construct file paths based on year
+        in_file = f"{input_dir}/ACSST5Y{year}.S1701-Data.csv"
+        out_file = f"{output_dir}/{output_prefix}_{year}.csv"
+
+        raw = pd.read_csv(in_file)
+        cleaned = transform_city_df(raw, keep_all=keep_all)
+
+        cleaned.to_csv(out_file, index=False)
+
+TRACT_COLS = ["GEO_ID", "NAME", "B19113_001E", "B19113_001M"]
+
+def transform_tract_df(raw: pd.DataFrame, threshold: float) -> pd.DataFrame:
+    """
+    Transform a raw ACS B19113 tract extract into a cleaned/filtered tract DataFrame
+    with derived qualification fields.
+
+    This function is pure (no IO). It:
+      - selects TRACT_COLS
+      - drops the first row (ACS metadata row)
+      - cleans and coerces income estimate and MOE to floats, standardizing special ACS markers:
+          * '250,000+' -> 251000
+          * '2,500-'   -> 2499
+          * '**', '-', '*', '***' -> 0
+      - filters to rows whose NAME starts with "Census Tract" (case-insensitive)
+      - computes:
+          * MFIminusMOE = B19113_001E - B19113_001M
+          * QCT_Status = 'Q' if MFIminusMOE < threshold else 'NQ'
+
+    Args:
+        raw: Raw ACS DataFrame for a given year (must contain TRACT_COLS).
+        threshold: Threshold value used to determine QCT_Status.
+
+    Returns:
+        A cleaned DataFrame with columns TRACT_COLS plus:
+          - MFIminusMOE (float)
+          - QCT_Status (str): 'Q' or 'NQ'
+        Index is reset to 0..n-1.
+    """
+    
+    df = raw.loc[:, TRACT_COLS].copy()
+    df = df.iloc[1:].copy()
+
+    df["B19113_001E"] = (
+        df["B19113_001E"]
+        .replace({"250,000+": "251000", "2,500-": "2499"})
+        .replace(["**", "-", "*", "***"], "0")
+        .fillna("0")
+        .astype(float)
+    )
+    df["B19113_001M"] = (
+        df["B19113_001M"]
+        .replace(["**", "-", "*", "***"], "0")
+        .fillna("0")
+        .astype(float)
+    )
+
+    df = df[df["NAME"].str.strip().str.lower().str.startswith("census tract")].copy()
+
+    df["MFIminusMOE"] = df["B19113_001E"] - df["B19113_001M"]
+    df["QCT_Status"] = df["MFIminusMOE"].apply(lambda x: "Q" if x < threshold else "NQ")
+
+    return df.reset_index(drop=True)
+
+
+def get_threshold_for_year(year: str, threshold_dict: Dict[str, int]) -> float:
+    """
+    Retrieve the qualification threshold for a given year.
+
+    This function acts as a thin adapter between the ACS processing logic
+    and the underlying threshold calculation implementation. It delegates
+    to `determine_threshold_by_year` while providing a stable interface for
+    testing, mocking, and future logic changes.
+
+    Args:
+        year: The year for which to retrieve the threshold (e.g. "2021").
+        threshold_dict: Dictionary containing per-year Median Family Income
+            (MFI) and Margin of Error (MOE) values, keyed as
+            "<year>_MFI" and "<year>_MOE".
+
+    Returns:
+        The computed threshold value as a float.
+
+    Raises:
+        Any exception raised by the underlying threshold computation if
+        required keys are missing or invalid.
+    """
+    return dp.determine_threshold_by_year(year, threshold_dict)
+
+
+def process_tract_data_multi(years, input_dir, output_dir, threshold_dict):
+    """
+    Process ACS tract-level income data for multiple years and write cleaned outputs.
+
+    For each year in `years`, this function:
+      1) Constructs the expected ACS input filename:
+         "{input_dir}/ACSDT5Y{year}.B19113-Data.csv"
+      2) Validates the input file exists (raises FileNotFoundError if not).
+      3) Reads the raw CSV into a DataFrame.
+      4) Computes the year-specific qualification threshold via `get_threshold_for_year`.
+      5) Cleans/transforms the raw data using `transform_tract_df` (pure transform).
+      6) Writes the processed output to:
+         "{output_dir}/Tracts-{year}.csv"
+
+    Args:
+        years: Iterable of year strings (e.g., ["2020", "2021", "2022"]).
+        input_dir: Directory containing raw ACS tract CSVs.
+        output_dir: Directory to write processed tract outputs.
+        threshold_dict: Dictionary containing per-year threshold inputs (e.g., "<year>_MFI" and "<year>_MOE")
+            used by `get_threshold_for_year`.
+
+    Returns:
+        None. Writes one CSV per year to `output_dir`.
+
+    Raises:
+        FileNotFoundError: If any year’s input file does not exist.
+        Any exception raised by `get_threshold_for_year` or `transform_tract_df` if inputs are invalid.
+    """
+    for year in years:
         in_file = f"{input_dir}/ACSDT5Y{year}.B19113-Data.csv"
         out_file = f"{output_dir}/Tracts-{year}.csv"
 
-        # check if the input file exists
         if not os.path.exists(in_file):
-            print(f'Input file for your {year} does not exist: {in_file}')
+            raise FileNotFoundError(f"Input file does not exist: {in_file}")
 
-        # Delete the output file if it exists
-        if os.path.exists(out_file): 
-            os.remove(out_file)
-            print(f'Deleted existing output file: {out_file}')
+        raw = pd.read_csv(in_file)
+        threshold = get_threshold_for_year(year, threshold_dict)
+        cleaned = transform_tract_df(raw, threshold=threshold)
 
-        # Read the input CSV file
-        df = pd.read_csv(in_file)
+        cleaned.to_csv(out_file, index=False)
 
-        # Skip the first row
-        df = df.iloc[1:]
-
-        # Keep only relevant columns
-        cols_to_keep = ['GEO_ID', "NAME", 'B19113_001E', 'B19113_001M']
-        df = df[cols_to_keep]
-
-        # Clean and standardize the 'B19113_001E' (Median Family Income Estimate) column
-        df['B19113_001E'] = df['B19113_001E'].replace('250,000+', '251000')
-        df['B19113_001E'] = df['B19113_001E'].replace('2,500-', '2499')
-        df['B19113_001E'] = df['B19113_001E'].replace(["**", "-", "*", "***"], '0').fillna(0).astype(float)
-        
-        # Clean and convert 'B19113_001M' (Margin of Error)
-        df['B19113_001M'] = df['B19113_001M'].replace(["**", "-", "*", "***"], '0').fillna(0).astype(float)
-
-        # Filter rows where the 'NAME' column indicates a Census tract
-        df = df[df['NAME'].str.strip().str.lower().str.startswith('census tract')]
-
-        # Get Threshold for the particular year
-        threshold = dp.determine_threshold_by_year(year, threshold_dict)
-
-        # Calculate MFIminusMOE and QCT_Status
-        df['MFIminusMOE'] = df['B19113_001E'] - df['B19113_001M']
-        df['QCT_Status'] = df['MFIminusMOE'].apply(lambda x: 'Q' if x < threshold else 'NQ')
-
-        # Save the processed file to the output CSV file
-        df.to_csv(out_file, index=False)
-        print(f"Processed data for year {year} saved to {out_file}")
-
-
-
-def process_city_data_keep_all(years: list[str], input_dir: str, output_dir: str):
-    """
-    Processes city-level data from ACS CSV files, cleans and filters it, 
-    and saves the processed data to separate CSV files for each year.
-
-    Args:
-        years (list[str]): List of years to process (e.g., ["2020", "2021", "2022"]).
-        input_dir (str): Directory path containing raw input CSV files.
-        output_dir (str): Directory path to save processed CSV files.
-
-    Process:
-        1. Reads ACS CSV files for specified years.
-        2. Filters relevant columns: GEO_ID, NAME, and specific S1701 variables.
-        3. Cleans and transforms data:
-            - Standardizes missing values and converts numeric columns.
-            - Extracts and simplifies city names from the NAME column.
-        4. Does not filter any cities out, but keeps all cities so data can be verified if questioned. 
-        5. Saves cleaned data to output CSV files, one per year.
-
-    Output:
-        The cleaned data for each year is saved as a CSV file in the specified output directory.
-
-    Example:
-        process_city_data(
-            years=["2020", "2021", "2022"],
-            input_dir="./Raw Data/ACS Cities",
-            output_dir="./Processed Data/Cities"
-        )
-    """
-    for year in years:
-        # input and output file paths
-        in_file = f'{input_dir}/ACSST5Y{year}.S1701-Data.csv'
-        out_file = f'{output_dir}/City_Unfiltered_{year}.csv'
-
-        # Read the CSV file
-        df = pd.read_csv(in_file)
-
-        # Select relevant columns
-        cols_to_keep = cols_to_keep = ['GEO_ID', 'NAME',"S1701_C01_001E", 'S1701_C03_001E', 'S1701_C03_001M']
-        df = df[cols_to_keep]
-
-        # Skip the first row (metadata/header row)
-        df = df.iloc[1:]
-
-        # Clean numeric column by replacing invalid values and converting to float
-        df['S1701_C03_001E'] = df['S1701_C03_001E'].replace(["**", "-", "*"], '0').fillna(0).astype(float)
-        df['S1701_C03_001M'] = df['S1701_C03_001M'].replace(["**", "-", "*"], '0').fillna(0).astype(float)
-
-        # Extract the city name by splitting at the first comma
-        df["NAME"] = df['NAME'].str.split(',', n=1).str[0]
-
-        # Filter rows for entries ending with 'city' (case insensitive)
-        df = df[df["NAME"].str.strip().str.lower().str.endswith('city')]
-
-        # Remove the word 'city' from the NAME column
-        df["NAME"]= df['NAME'].str.replace(' city', '')
-
-        # Calculate the total estimate plus margin of error
-        df['Total'] = df['S1701_C03_001E'] + df['S1701_C03_001M']
-
-        # # Filter rows with a Total >= 15 and population < 1,000,000
-        # df = df[df['Total'] >= 15.5]
-        # df = df[df['S1701_C01_001E'].astype(int) < 1000000]
-
-        # Save the processed DataFrame to a CSV file
-        df.to_csv(out_file)
-        print(f'Processed data for year {year}, saved to {out_file}')
