@@ -1,7 +1,7 @@
 import pandas as pd
 from pandas.testing import assert_frame_equal
 
-from Helpers.reference_table_creation import (
+from Helpers.reference_table_creation_refactor import (
     rename_city_columns_prepare_for_merge,
     rename_tract_columns_prepare_for_merge,
 )
