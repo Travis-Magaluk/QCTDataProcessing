@@ -45,19 +45,6 @@ def transform_combined_tract_status_df(
     return df.reset_index(drop=True)
 
 
-def census_tract_data_processing(year_prefixes: List[str], input_directory: str, output_file: str) -> pd.DataFrame:
-    merged_df = dp.load_and_combine_csv_files(
-        year_prefixes=year_prefixes,
-        input_directory=input_directory,
-        is_city=False,
-    )
-
-    out_df = transform_combined_tract_status_df(merged_df, year_prefixes=year_prefixes)
-
-    out_df = dp.save_dataframe_remove_existing(dataframe=out_df, output_file=output_file)
-    return out_df
-
-
 def transform_combined_city_status_df(
     merged_df: pd.DataFrame,
     year_prefixes: List[str],
@@ -109,14 +96,125 @@ def transform_combined_city_status_df(
     return df.reset_index(drop=True)
 
 
-def merge_csv_files_keep_status_only(year_prefixes: List[str], input_directory: str, output_file: str) -> pd.DataFrame:
+def combine_yearly_status_files(
+    year_prefixes: List[str],
+    input_directory: str,
+    output_file: str,
+    is_city: bool,
+) -> pd.DataFrame:
+    """
+    Combine already-processed yearly CSV files into a single, final status output.
+
+    This is an orchestration/wrapper function that:
+      1) Loads multiple per-year CSV files (city or tract) and merges them on GEO_ID.
+      2) Applies the appropriate "combined status" transform (city vs tract).
+      3) Saves the final DataFrame to `output_file` (overwriting any existing file).
+
+    Assumptions / Expectations:
+      - `dp.load_and_combine_csv_files(...)` will read files using the pattern:
+            f"{input_directory}{year}.csv"
+        so `input_directory` should include any desired filename prefix and separator.
+        Examples:
+          - Tracts: input_directory="./Processed Data/Tracts-"  -> Tracts-2020.csv, Tracts-2021.csv, ...
+          - City:   input_directory="./Processed Data/City/City_" -> City_2020.csv, City_2021.csv, ...
+      - If `is_city=True`, the loader will add a `Qual_Year` column to each year’s DataFrame
+        prior to merging (via dp.add_qual_year), which is used by the city transform.
+
+    Args:
+        year_prefixes (List[str]): List of years to load and combine (e.g., ["2020", "2021", "2022"]).
+            These should be ordered from oldest -> newest.
+        input_directory (str): Directory + filename prefix used to locate the per-year CSVs.
+            (See assumptions above.)
+        output_file (str): Full path to write the combined output CSV.
+        is_city (bool): Controls which data type is being combined and which transform is applied.
+            - False: census tract status workflow (uses QCT_Status columns)
+            - True:  city status workflow (uses Qual_Year columns)
+
+    Returns:
+        pd.DataFrame: The final transformed DataFrame that was saved to `output_file`.
+
+    Raises:
+        Any exception raised by:
+          - dp.load_and_combine_csv_files (e.g., missing files, parse errors)
+          - transform_combined_city_status_df / transform_combined_tract_status_df
+          - dp.save_dataframe_remove_existing (e.g., permissions, invalid path)
+    """
+    # Load and merge the per-year CSVs on GEO_ID.
+    # NOTE: dp.load_and_combine_csv_files expects `input_directory` to include the filename prefix.
     merged_df = dp.load_and_combine_csv_files(
         year_prefixes=year_prefixes,
         input_directory=input_directory,
-        is_city=True,
+        is_city=is_city,
     )
 
-    out_df = transform_combined_city_status_df(merged_df, year_prefixes=year_prefixes)
+    # Apply the correct transform to convert the merged wide DataFrame into the final status output.
+    # Keeping these transforms separate preserves clarity because city vs tract schemas differ.
+    if is_city:
+        out_df = transform_combined_city_status_df(merged_df, year_prefixes=year_prefixes)
+    else:
+        out_df = transform_combined_tract_status_df(merged_df, year_prefixes=year_prefixes)
 
-    out_df = dp.save_dataframe_remove_existing(dataframe=out_df, output_file=output_file)
+    # Save to disk, overwriting any existing output file (helper handles deletion + write).
+    dp.save_dataframe_remove_existing(dataframe=out_df, output_file=output_file)
+
+    # Return the final DataFrame for callers that want to inspect or further process it.
     return out_df
+
+
+def census_tract_data_processing(
+    year_prefixes: List[str],
+    input_directory: str,
+    output_file: str,
+) -> pd.DataFrame:
+    """
+    Backwards-compatible wrapper for the tract combining workflow.
+
+    This function preserves the original public API name used elsewhere in the project,
+    while delegating the actual work to `combine_yearly_status_files(...)`.
+
+    Use this when combining tract-level per-year processed files (containing QCT_Status).
+
+    Args:
+        year_prefixes (List[str]): List of years to load and combine (oldest -> newest).
+        input_directory (str): Directory + filename prefix for input files, e.g. "./Processed Data/Tracts-".
+        output_file (str): Full path to write the final combined tract status CSV.
+
+    Returns:
+        pd.DataFrame: The final combined tract status DataFrame.
+    """
+    return combine_yearly_status_files(
+        year_prefixes=year_prefixes,
+        input_directory=input_directory,
+        output_file=output_file,
+        is_city=False,
+    )
+
+
+def merge_csv_files_keep_status_only(
+    year_prefixes: List[str],
+    input_directory: str,
+    output_file: str,
+) -> pd.DataFrame:
+    """
+    Backwards-compatible wrapper for the city combining workflow.
+
+    This function preserves the original public API name used elsewhere in the project,
+    while delegating the actual work to `combine_yearly_status_files(...)`.
+
+    Use this when combining city-level per-year processed files. When `is_city=True`,
+    the underlying loader adds a `Qual_Year` column per year that the city transform uses.
+
+    Args:
+        year_prefixes (List[str]): List of years to load and combine (oldest -> newest).
+        input_directory (str): Directory + filename prefix for input files, e.g. "./Processed Data/City/City_".
+        output_file (str): Full path to write the final combined city status CSV.
+
+    Returns:
+        pd.DataFrame: The final combined city status DataFrame.
+    """
+    return combine_yearly_status_files(
+        year_prefixes=year_prefixes,
+        input_directory=input_directory,
+        output_file=output_file,
+        is_city=True,
+    )
