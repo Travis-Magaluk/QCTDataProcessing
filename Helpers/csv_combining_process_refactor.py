@@ -17,28 +17,41 @@ def transform_combined_tract_status_df(
       - one or more NAME columns (from merges)
       - one QCT_Status column per year (from per-year tract processing)
     """
+    # Extract column names for NAME and QCT_Status
     name_columns = [col for col in merged_df.columns if "NAME" in col]
     qct_status_columns = [col for col in merged_df.columns if "QCT_Status" in col]
 
+    # Retain only GEO_ID, one NAME column, and all QCT_Status columns
     columns_to_keep = ["GEO_ID"] + [name_columns[0]] + qct_status_columns
     df = merged_df[columns_to_keep].copy()
+
+    # Rename the first NAME column to 'NAME'
     df.rename(columns={name_columns[0]: "NAME"}, inplace=True)
 
     # Rename QCT_Status cols to <year>_QCT_Status (assumes dp.load... returns them in same order)
     for i, col in enumerate(qct_status_columns):
         df.rename(columns={col: f"{year_prefixes[i]}_QCT_Status"}, inplace=True)
 
+    # Generate a list of year-prefixed QCT_Status columns for processing
     year_columns = [f"{y}_QCT_Status" for y in year_prefixes]
 
+    # Adding a column to report the year this layer will be published for ease of record keeping
     df["Year_Published"] = dp.add_x_years(max(year_prefixes), number_of_years_add=2)
 
+    # Determine the last year with a qualifying status    
     df["Last_Year"] = df.apply(dp.get_last_year_tract, axis=1, year_columns=year_columns)
     df["Last_Year"] = df["Last_Year"].apply(dp.add_x_years, args=(0,))
 
+    # Generate a qualification code based on the last qualifying year
     df["Qualification_Code"] = df["Last_Year"].apply(lambda x: dp.shpo_coding(x, year_prefixes))
+    
+    # Calculate the year until which the qualification remains valid
     df["Qualifies_Until"] = df["Last_Year"].apply(dp.add_x_years, args=(5,))
+    
+    # Determine if there was a change in status over the years
     df["Status_Change"] = df.apply(dp.determine_status_change, axis=1, year_columns=year_columns)
 
+    # Remove the individual year-specific QCT_Status columns
     df.drop(columns=year_columns, inplace=True)
     df[["Last_Year", "Qualifies_Until"]] = df[["Last_Year", "Qualifies_Until"]].replace("0", np.nan)
 
@@ -72,21 +85,32 @@ def transform_combined_city_status_df(
     for i, col in enumerate(city_qual_year_cols):
         df.rename(columns={col: f"{year_prefixes[i]}_City_Qual_Year"}, inplace=True)
 
+    # List of qualifying year columns with new names
     year_columns = [f"{y}_City_Qual_Year" for y in year_prefixes]
 
+    # Adding a column to report the year this layer will be published for ease of record keeping
     df["Year_Published"] = dp.add_x_years(max(year_prefixes), number_of_years_add=2)
 
+    # Calculate the last qualifying year
     df["City_Last_Year"] = df.apply(dp.get_last_year_city, axis=1, year_columns=year_columns)
     df["City_Last_Year"] = df["City_Last_Year"].apply(dp.add_x_years, args=(0,))
 
+    # Derive SHPO_Code based on the last qualifying year
     df["City_SHPO_Code"] = df["City_Last_Year"].apply(lambda x: dp.shpo_coding(x, year_prefixes))
 
+    # Replace any remaining NaN values with 'NQ' (Not Qualified)
     df.fillna("NQ", inplace=True)
 
+    # Determine if there was a status change between qualifying years
     df["City_Status_Change"] = df.apply(dp.determine_status_change, axis=1, year_columns=year_columns)
+
+    # Add a column to flag the data as city-specific
     df["City"] = 1
+
+    # Calculate the qualification expiration year (Last_Year + 3 years)
     df["City_Qualifies_Until"] = df["City_Last_Year"].apply(dp.add_x_years, args=(5,))
 
+    # Finalize the output DataFrame with specific columns
     df = df[
         ["GEO_ID", "NAME", "Year_Published",
          "City_Last_Year", "City_Qualifies_Until",
