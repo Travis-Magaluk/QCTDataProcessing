@@ -131,7 +131,7 @@ class TestTransformCombinedTractStatusCarryForward:
             }
         )
 
-        out = ccp.transform_combined_tract_status_df(merged_df, year_prefixes=year_prefixes)
+        out = transform_combined_tract_status_df(merged_df, year_prefixes=year_prefixes)
 
         # t1: 2021=Q, 2022=NaN -> should carry-forward to Q, then 2023=NQ.
         # Therefore last qualifying year should be 2022 (because 2022 becomes Q).
@@ -155,7 +155,7 @@ class TestTransformCombinedTractStatusCarryForward:
             }
         )
 
-        out = ccp.transform_combined_tract_status_df(merged_df, year_prefixes=year_prefixes)
+        out = transform_combined_tract_status_df(merged_df, year_prefixes=year_prefixes)
 
         # No backfill: 2021 stays NaN, 2022 is Q -> last qualifying year should be 2022
         row = out.iloc[0]
