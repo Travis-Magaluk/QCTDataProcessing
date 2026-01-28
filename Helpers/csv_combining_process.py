@@ -35,19 +35,24 @@ def transform_combined_tract_status_df(
     # Generate a list of year-prefixed QCT_Status columns for processing
     year_columns = [f"{y}_QCT_Status" for y in year_prefixes]
 
+    # NEW: Carry-forward missing yearly statuses (NaN from merges) from oldest -> newest.
+    # - Only fills forward (no backfill)
+    # - Only applies to the yearly status columns
+    df[year_columns] = df[year_columns].ffill(axis=1)
+
     # Adding a column to report the year this layer will be published for ease of record keeping
     df["Year_Published"] = dp.add_x_years(max(year_prefixes), number_of_years_add=2)
 
-    # Determine the last year with a qualifying status    
+    # Determine the last year with a qualifying status
     df["Last_Year"] = df.apply(dp.get_last_year_tract, axis=1, year_columns=year_columns)
     df["Last_Year"] = df["Last_Year"].apply(dp.add_x_years, args=(0,))
 
     # Generate a qualification code based on the last qualifying year
     df["Qualification_Code"] = df["Last_Year"].apply(lambda x: dp.shpo_coding(x, year_prefixes))
-    
+
     # Calculate the year until which the qualification remains valid
     df["Qualifies_Until"] = df["Last_Year"].apply(dp.add_x_years, args=(5,))
-    
+
     # Determine if there was a change in status over the years
     df["Status_Change"] = df.apply(dp.determine_status_change, axis=1, year_columns=year_columns)
 
