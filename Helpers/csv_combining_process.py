@@ -1,175 +1,244 @@
-
 import pandas as pd
 from typing import List
 import numpy as np
 import Helpers.value_column_processing as dp
 
-def census_tract_data_processing(year_prefixes: List[str], input_directory: str, output_file: str) -> pd.DataFrame:
+
+def transform_combined_tract_status_df(
+    merged_df: pd.DataFrame,
+    year_prefixes: List[str],
+) -> pd.DataFrame:
     """
-    Processes and combines Census tract data from multiple CSV files into a single output file.
-    Includes renaming, column filtering, and derived calculations for analysis.
+    Transform an already-combined tract DataFrame (merged on GEO_ID across years)
+    into the final tract status output (Last_Year, Qualification_Code, etc.).
 
-    Args:
-        year_prefixes (List[str]): List of year prefixes (e.g., ["2020", "2021", "2022"]) for the CSV files.
-        input_directory (str): Directory path where the input CSV files are located.
-        output_file (str): Path where the merged and processed output CSV file will be saved.
-
-    Returns:
-        pd.DataFrame: The processed and combined DataFrame.
-
-    Process:
-        1. Loads and combines multiple CSV files based on 'GEO_ID'.
-        2. Filters and renames columns, keeping only 'GEO_ID', one 'NAME', and QCT_Status columns.
-        3. Performs the following calculations:
-           - `Last_Year`: Determines the last valid year for QCT_Status.
-           - `Q_Code`: Encodes qualification status.
-           - `Qualifies Until`: Predicts the expiration year for qualifications.
-           - `Status_Change`: Tracks changes in QCT_Status over the years.
-        4. Saves the processed DataFrame to the specified output file.
+    Expects merged_df to contain:
+      - GEO_ID
+      - one or more NAME columns (from merges)
+      - one QCT_Status column per year (from per-year tract processing)
     """
-    # Load and merge the input CSV files
-    merged_df = dp.load_and_combine_csv_files(year_prefixes=year_prefixes, input_directory=input_directory, is_city=False)
-
     # Extract column names for NAME and QCT_Status
     name_columns = [col for col in merged_df.columns if "NAME" in col]
     qct_status_columns = [col for col in merged_df.columns if "QCT_Status" in col]
 
     # Retain only GEO_ID, one NAME column, and all QCT_Status columns
     columns_to_keep = ["GEO_ID"] + [name_columns[0]] + qct_status_columns
-    merged_df = merged_df[columns_to_keep]
+    df = merged_df[columns_to_keep].copy()
 
     # Rename the first NAME column to 'NAME'
-    merged_df.rename(columns={name_columns[0]: "NAME"}, inplace=True)
+    df.rename(columns={name_columns[0]: "NAME"}, inplace=True)
 
-    # Rename QCT_Status columns with year prefixes
+    # Rename QCT_Status cols to <year>_QCT_Status (assumes dp.load... returns them in same order)
     for i, col in enumerate(qct_status_columns):
-        new_name = f"{year_prefixes[i]}_QCT_Status"
-        merged_df.rename(columns={col: new_name}, inplace=True)
+        df.rename(columns={col: f"{year_prefixes[i]}_QCT_Status"}, inplace=True)
 
     # Generate a list of year-prefixed QCT_Status columns for processing
-    year_columns = [f'{year}_QCT_Status' for year in year_prefixes]
+    year_columns = [f"{y}_QCT_Status" for y in year_prefixes]
 
     # Adding a column to report the year this layer will be published for ease of record keeping
-    year_published = dp.add_x_years(max(year_prefixes), number_of_years_add=2)
+    df["Year_Published"] = dp.add_x_years(max(year_prefixes), number_of_years_add=2)
 
-    merged_df["Year_Published"] = year_published
-
-    # Determine the last year with a qualifying status
-    merged_df['Last_Year'] = merged_df.apply(dp.get_last_year_tract, axis=1, year_columns = year_columns)
-
-    merged_df['Last_Year'] = merged_df['Last_Year'].apply(dp.add_x_years, args=(0,))
+    # Determine the last year with a qualifying status    
+    df["Last_Year"] = df.apply(dp.get_last_year_tract, axis=1, year_columns=year_columns)
+    df["Last_Year"] = df["Last_Year"].apply(dp.add_x_years, args=(0,))
 
     # Generate a qualification code based on the last qualifying year
-    merged_df['Qualification_Code'] = merged_df['Last_Year'].apply(lambda x: dp.shpo_coding(x, year_prefixes))
-
+    df["Qualification_Code"] = df["Last_Year"].apply(lambda x: dp.shpo_coding(x, year_prefixes))
+    
     # Calculate the year until which the qualification remains valid
-    merged_df['Qualifies_Until'] = merged_df['Last_Year'].apply(dp.add_x_years, args=(5,))
-
+    df["Qualifies_Until"] = df["Last_Year"].apply(dp.add_x_years, args=(5,))
+    
     # Determine if there was a change in status over the years
-    merged_df['Status_Change'] = merged_df.apply(dp.determine_status_change, axis=1, year_columns=year_columns)
+    df["Status_Change"] = df.apply(dp.determine_status_change, axis=1, year_columns=year_columns)
 
     # Remove the individual year-specific QCT_Status columns
-    merged_df.drop(year_columns, axis=1, inplace=True)
+    df.drop(columns=year_columns, inplace=True)
+    df[["Last_Year", "Qualifies_Until"]] = df[["Last_Year", "Qualifies_Until"]].replace("0", np.nan)
 
-    merged_df[['Last_Year', 'Qualifies_Until']] = merged_df[['Last_Year', 'Qualifies_Until']].replace('0', np.nan)
-
-    # Save the processed DataFrame and ensure no existing file conflicts
-    merged_df = dp.save_dataframe_remove_existing(dataframe=merged_df, output_file=output_file)
-
-    return merged_df
+    return df.reset_index(drop=True)
 
 
-
-def merge_csv_files_keep_status_only(year_prefixes: List[str], input_directory: str, output_file: str) -> pd.DataFrame:
+def transform_combined_city_status_df(
+    merged_df: pd.DataFrame,
+    year_prefixes: List[str],
+) -> pd.DataFrame:
     """
-    Merges multiple city-level CSV files, keeps qualifying year status, 
-    and performs transformations and calculations for final output.
+    Transform an already-combined city DataFrame (merged on GEO_ID across years)
+    into the final city status output (City_Last_Year, City_SHPO_Code, etc.).
 
-    Args:
-        year_prefixes (List[str]): List of prefixes representing years (e.g., ["2020", "2021", "2022"]).
-        input_directory (str): Directory path containing input CSV files to merge.
-        output_file (str): Path to save the final processed output CSV file.
-
-    Returns:
-        pd.DataFrame: A DataFrame containing merged and transformed city-level data.
-
-    Process:
-        1. Reads and combines input CSV files based on `GEO_ID`.
-        2. Retains one consistent `NAME` column across all files.
-        3. Extracts and renames columns for qualifying years (`Qual_Year`).
-        4. Calculates:
-            - `Last_Year`: The most recent year a city qualified.
-            - `SHPO_Code`: A status code derived from the last qualifying year.
-            - `Qualifies_Until`: Year of eligibility expiration (last year + 3 years).
-            - `Status_Change`: Whether the city's status changed between years.
-        5. Flags the data as city-specific and outputs the final cleaned DataFrame.
-
-    Output:
-        The cleaned and transformed data is saved to a specified CSV file and returned as a DataFrame.
-
-    Example:
-        merge_csv_files_keep_status_only(
-            year_prefixes=["2020", "2021", "2022"],
-            input_directory="./Processed Data/City/City_",
-            output_file="./city_processing_test.csv"
-        )
+    Expects merged_df to contain:
+      - GEO_ID
+      - one or more NAME columns (from merges)
+      - one Qual_Year column per year (added during dp.load_and_combine_csv_files when is_city=True)
     """
-    # Load and combine CSV files for the specified years
-    merged_df = dp.load_and_combine_csv_files(year_prefixes=year_prefixes, input_directory=input_directory, is_city=True)
-
-    # Handle the NAME column: backfill and keep only one consistent column
     name_columns = [col for col in merged_df.columns if "NAME" in col]
-    merged_df['NAME'] = merged_df[name_columns].bfill(axis=1).iloc[:,0]
-    merged_df = merged_df.drop(columns=name_columns[1:])
+    df = merged_df.copy()
 
-    # Extract columns related to qualifying years
-    city_qual_year = [col for col in merged_df.columns if "Qual_Year" in col]
+    # Consolidate NAME columns
+    df["NAME"] = df[name_columns].bfill(axis=1).iloc[:, 0]
+    df = df.drop(columns=name_columns[1:])
 
-    # Select relevant columns: GEO_ID, NAME, and qualifying year columns
-    columns_to_keep = ["GEO_ID", "NAME"] + city_qual_year
-    merged_df = merged_df[columns_to_keep]
+    city_qual_year_cols = [col for col in df.columns if "Qual_Year" in col]
+    df = df[["GEO_ID", "NAME"] + city_qual_year_cols].copy()
 
-    # Rename NAME column to ensure consistency
-    merged_df.rename(columns={name_columns[0]: "NAME"}, inplace=True)
-
-    # Rename QCT_Status columns with year prefixes
-    for i, col in enumerate(city_qual_year):
-        new_name = f"{year_prefixes[i]}_City_Qual_Year"
-        merged_df.rename(columns={col: new_name}, inplace=True)
+    # Rename Qual_Year columns to <year>_City_Qual_Year
+    for i, col in enumerate(city_qual_year_cols):
+        df.rename(columns={col: f"{year_prefixes[i]}_City_Qual_Year"}, inplace=True)
 
     # List of qualifying year columns with new names
-    year_columns = [f'{year}_City_Qual_Year' for year in year_prefixes]
+    year_columns = [f"{y}_City_Qual_Year" for y in year_prefixes]
 
-    
     # Adding a column to report the year this layer will be published for ease of record keeping
-    year_published = dp.add_x_years(max(year_prefixes), number_of_years_add=2)
-
-    merged_df["Year_Published"] = year_published
+    df["Year_Published"] = dp.add_x_years(max(year_prefixes), number_of_years_add=2)
 
     # Calculate the last qualifying year
-    merged_df['City_Last_Year'] = merged_df.apply(dp.get_last_year_city, axis=1, year_columns = year_columns)
-
-    merged_df['City_Last_Year'] = merged_df['City_Last_Year'].apply(dp.add_x_years, args=(0,))
+    df["City_Last_Year"] = df.apply(dp.get_last_year_city, axis=1, year_columns=year_columns)
+    df["City_Last_Year"] = df["City_Last_Year"].apply(dp.add_x_years, args=(0,))
 
     # Derive SHPO_Code based on the last qualifying year
-    merged_df['City_SHPO_Code'] = merged_df['City_Last_Year'].apply(lambda x: dp.shpo_coding(x, year_prefixes))
+    df["City_SHPO_Code"] = df["City_Last_Year"].apply(lambda x: dp.shpo_coding(x, year_prefixes))
 
     # Replace any remaining NaN values with 'NQ' (Not Qualified)
-    merged_df.fillna('NQ', inplace=True)
+    df.fillna("NQ", inplace=True)
 
     # Determine if there was a status change between qualifying years
-    merged_df['City_Status_Change'] = merged_df.apply(dp.determine_status_change, axis=1, year_columns = year_columns)
+    df["City_Status_Change"] = df.apply(dp.determine_status_change, axis=1, year_columns=year_columns)
 
     # Add a column to flag the data as city-specific
-    merged_df['City'] = 1
+    df["City"] = 1
 
     # Calculate the qualification expiration year (Last_Year + 3 years)
-    merged_df['City_Qualifies_Until'] = merged_df["City_Last_Year"].apply(dp.add_x_years, args=(5,))
+    df["City_Qualifies_Until"] = df["City_Last_Year"].apply(dp.add_x_years, args=(5,))
 
     # Finalize the output DataFrame with specific columns
-    merged_df = merged_df[['GEO_ID', 'NAME', 'Year_Published','City_Last_Year', 'City_Qualifies_Until', 'City_SHPO_Code', 'City_Status_Change', 'City']]
+    df = df[
+        ["GEO_ID", "NAME", "Year_Published",
+         "City_Last_Year", "City_Qualifies_Until",
+         "City_SHPO_Code", "City_Status_Change", "City"]
+    ].copy()
 
-    # Save the processed DataFrame to the specified output file
-    merged_df = dp.save_dataframe_remove_existing(dataframe=merged_df, output_file=output_file)
+    return df.reset_index(drop=True)
 
-    return merged_df
+
+def combine_yearly_status_files(
+    year_prefixes: List[str],
+    input_directory: str,
+    output_file: str,
+    is_city: bool,
+) -> pd.DataFrame:
+    """
+    Combine already-processed yearly CSV files into a single, final status output.
+
+    This is an orchestration/wrapper function that:
+      1) Loads multiple per-year CSV files (city or tract) and merges them on GEO_ID.
+      2) Applies the appropriate "combined status" transform (city vs tract).
+      3) Saves the final DataFrame to `output_file` (overwriting any existing file).
+
+    Assumptions / Expectations:
+      - `dp.load_and_combine_csv_files(...)` will read files using the pattern:
+            f"{input_directory}{year}.csv"
+        so `input_directory` should include any desired filename prefix and separator.
+        Examples:
+          - Tracts: input_directory="./Processed Data/Tracts-"  -> Tracts-2020.csv, Tracts-2021.csv, ...
+          - City:   input_directory="./Processed Data/City/City_" -> City_2020.csv, City_2021.csv, ...
+      - If `is_city=True`, the loader will add a `Qual_Year` column to each year’s DataFrame
+        prior to merging (via dp.add_qual_year), which is used by the city transform.
+
+    Args:
+        year_prefixes (List[str]): List of years to load and combine (e.g., ["2020", "2021", "2022"]).
+            These should be ordered from oldest -> newest.
+        input_directory (str): Directory + filename prefix used to locate the per-year CSVs.
+            (See assumptions above.)
+        output_file (str): Full path to write the combined output CSV.
+        is_city (bool): Controls which data type is being combined and which transform is applied.
+            - False: census tract status workflow (uses QCT_Status columns)
+            - True:  city status workflow (uses Qual_Year columns)
+
+    Returns:
+        pd.DataFrame: The final transformed DataFrame that was saved to `output_file`.
+
+    Raises:
+        Any exception raised by:
+          - dp.load_and_combine_csv_files (e.g., missing files, parse errors)
+          - transform_combined_city_status_df / transform_combined_tract_status_df
+          - dp.save_dataframe_remove_existing (e.g., permissions, invalid path)
+    """
+    # Load and merge the per-year CSVs on GEO_ID.
+    # NOTE: dp.load_and_combine_csv_files expects `input_directory` to include the filename prefix.
+    merged_df = dp.load_and_combine_csv_files(
+        year_prefixes=year_prefixes,
+        input_directory=input_directory,
+        is_city=is_city,
+    )
+
+    # Apply the correct transform to convert the merged wide DataFrame into the final status output.
+    # Keeping these transforms separate preserves clarity because city vs tract schemas differ.
+    if is_city:
+        out_df = transform_combined_city_status_df(merged_df, year_prefixes=year_prefixes)
+    else:
+        out_df = transform_combined_tract_status_df(merged_df, year_prefixes=year_prefixes)
+
+    # Save to disk, overwriting any existing output file (helper handles deletion + write).
+    dp.save_dataframe_remove_existing(dataframe=out_df, output_file=output_file)
+
+    # Return the final DataFrame for callers that want to inspect or further process it.
+    return out_df
+
+
+def census_tract_data_processing(
+    year_prefixes: List[str],
+    input_directory: str,
+    output_file: str,
+) -> pd.DataFrame:
+    """
+    Backwards-compatible wrapper for the tract combining workflow.
+
+    This function preserves the original public API name used elsewhere in the project,
+    while delegating the actual work to `combine_yearly_status_files(...)`.
+
+    Use this when combining tract-level per-year processed files (containing QCT_Status).
+
+    Args:
+        year_prefixes (List[str]): List of years to load and combine (oldest -> newest).
+        input_directory (str): Directory + filename prefix for input files, e.g. "./Processed Data/Tracts-".
+        output_file (str): Full path to write the final combined tract status CSV.
+
+    Returns:
+        pd.DataFrame: The final combined tract status DataFrame.
+    """
+    return combine_yearly_status_files(
+        year_prefixes=year_prefixes,
+        input_directory=input_directory,
+        output_file=output_file,
+        is_city=False,
+    )
+
+
+def merge_csv_files_keep_status_only(
+    year_prefixes: List[str],
+    input_directory: str,
+    output_file: str,
+) -> pd.DataFrame:
+    """
+    Backwards-compatible wrapper for the city combining workflow.
+
+    This function preserves the original public API name used elsewhere in the project,
+    while delegating the actual work to `combine_yearly_status_files(...)`.
+
+    Use this when combining city-level per-year processed files. When `is_city=True`,
+    the underlying loader adds a `Qual_Year` column per year that the city transform uses.
+
+    Args:
+        year_prefixes (List[str]): List of years to load and combine (oldest -> newest).
+        input_directory (str): Directory + filename prefix for input files, e.g. "./Processed Data/City/City_".
+        output_file (str): Full path to write the final combined city status CSV.
+
+    Returns:
+        pd.DataFrame: The final combined city status DataFrame.
+    """
+    return combine_yearly_status_files(
+        year_prefixes=year_prefixes,
+        input_directory=input_directory,
+        output_file=output_file,
+        is_city=True,
+    )
