@@ -1,13 +1,12 @@
 import pandas as pd
-
 import Helpers.csv_combining_process as ccp
 
 
-class TestCensusTractDataProcessingIO:
-    def test_census_tract_data_processing_wires_components(self, monkeypatch, tmp_path):
+class TestCombineYearlyStatusFilesIO:
+    def test_combine_yearly_status_files_tract_path_wires_components(self, monkeypatch, tmp_path):
         year_prefixes = ["2021", "2022"]
         input_directory = "some/prefix/Tracts-"
-        output_file = tmp_path / "out_tracts.csv"
+        expected_output_file = str(tmp_path / "out_tracts.csv")
 
         fake_merged = pd.DataFrame(
             {
@@ -30,7 +29,7 @@ class TestCensusTractDataProcessingIO:
             }
         )
 
-        calls = {"load": 0, "transform": 0, "save": 0}
+        calls = {"load": 0, "transform_tract": 0, "transform_city": 0, "save": 0}
 
         def fake_load_and_combine_csv_files(*, year_prefixes, input_directory, is_city):
             calls["load"] += 1
@@ -39,48 +38,43 @@ class TestCensusTractDataProcessingIO:
             assert is_city is False
             return fake_merged
 
-        def fake_transform(merged_df, year_prefixes):
-            calls["transform"] += 1
-            # ensure we pass through the merged dataframe
+        def fake_transform_tract(merged_df, year_prefixes):
+            calls["transform_tract"] += 1
             assert merged_df is fake_merged
             assert year_prefixes == ["2021", "2022"]
             return fake_transformed
 
-        def fake_save_dataframe_remove_existing(*, dataframe, output_file):
-            calls["save"] += 1
-            assert dataframe is fake_transformed
-            assert output_file == str(output_file_path)
-            return dataframe
-
-        # NOTE: careful: tmp_path / "out_tracts.csv" gives a Path; your function passes a string to dp.save...
-        output_file_path = output_file
-
-        monkeypatch.setattr(ccp.dp, "load_and_combine_csv_files", fake_load_and_combine_csv_files)
-        monkeypatch.setattr(ccp, "transform_combined_tract_status_df", fake_transform)
+        def fake_transform_city(*args, **kwargs):
+            # Should not be called in tract path
+            calls["transform_city"] += 1
+            raise AssertionError("City transform should not be called when is_city=False")
 
         def fake_save(*, dataframe, output_file):
             calls["save"] += 1
-            assert_frame = dataframe
+            assert dataframe is fake_transformed
+            assert output_file == expected_output_file  # verify pass-through
             assert isinstance(output_file, str)
-            return assert_frame
+            return dataframe
 
+        monkeypatch.setattr(ccp.dp, "load_and_combine_csv_files", fake_load_and_combine_csv_files)
+        monkeypatch.setattr(ccp, "transform_combined_tract_status_df", fake_transform_tract)
+        monkeypatch.setattr(ccp, "transform_combined_city_status_df", fake_transform_city)
         monkeypatch.setattr(ccp.dp, "save_dataframe_remove_existing", fake_save)
 
-        out = ccp.census_tract_data_processing(
+        out = ccp.combine_yearly_status_files(
             year_prefixes=year_prefixes,
             input_directory=input_directory,
-            output_file=str(output_file_path),
+            output_file=expected_output_file,
+            is_city=False,
         )
 
-        assert calls == {"load": 1, "transform": 1, "save": 1}
+        assert calls == {"load": 1, "transform_tract": 1, "transform_city": 0, "save": 1}
         assert out is fake_transformed
 
-
-class TestMergeCsvFilesKeepStatusOnlyIO:
-    def test_merge_csv_files_keep_status_only_wires_components(self, monkeypatch, tmp_path):
+    def test_combine_yearly_status_files_city_path_wires_components(self, monkeypatch, tmp_path):
         year_prefixes = ["2021", "2022"]
         input_directory = "some/prefix/City-"
-        output_file = tmp_path / "out_city.csv"
+        expected_output_file = str(tmp_path / "out_city.csv")
 
         fake_merged = pd.DataFrame(
             {
@@ -104,7 +98,7 @@ class TestMergeCsvFilesKeepStatusOnlyIO:
             }
         )
 
-        calls = {"load": 0, "transform": 0, "save": 0}
+        calls = {"load": 0, "transform_tract": 0, "transform_city": 0, "save": 0}
 
         def fake_load_and_combine_csv_files(*, year_prefixes, input_directory, is_city):
             calls["load"] += 1
@@ -113,28 +107,63 @@ class TestMergeCsvFilesKeepStatusOnlyIO:
             assert is_city is True
             return fake_merged
 
-        def fake_transform(merged_df, year_prefixes):
-            calls["transform"] += 1
+        def fake_transform_city(merged_df, year_prefixes):
+            calls["transform_city"] += 1
             assert merged_df is fake_merged
             assert year_prefixes == ["2021", "2022"]
             return fake_transformed
 
+        def fake_transform_tract(*args, **kwargs):
+            # Should not be called in city path
+            calls["transform_tract"] += 1
+            raise AssertionError("Tract transform should not be called when is_city=True")
+
         def fake_save(*, dataframe, output_file):
             calls["save"] += 1
             assert dataframe is fake_transformed
+            assert output_file == expected_output_file  # verify pass-through
             assert isinstance(output_file, str)
             return dataframe
 
         monkeypatch.setattr(ccp.dp, "load_and_combine_csv_files", fake_load_and_combine_csv_files)
-        monkeypatch.setattr(ccp, "transform_combined_city_status_df", fake_transform)
+        monkeypatch.setattr(ccp, "transform_combined_city_status_df", fake_transform_city)
+        monkeypatch.setattr(ccp, "transform_combined_tract_status_df", fake_transform_tract)
         monkeypatch.setattr(ccp.dp, "save_dataframe_remove_existing", fake_save)
 
-        out = ccp.merge_csv_files_keep_status_only(
+        out = ccp.combine_yearly_status_files(
             year_prefixes=year_prefixes,
             input_directory=input_directory,
-            output_file=str(output_file),
+            output_file=expected_output_file,
+            is_city=True,
         )
 
-        assert calls == {"load": 1, "transform": 1, "save": 1}
+        assert calls == {"load": 1, "transform_tract": 0, "transform_city": 1, "save": 1}
         assert out is fake_transformed
 
+
+class TestWrapperAliasIO:
+    def test_census_tract_data_processing_delegates_to_combine(self, monkeypatch, tmp_path):
+        year_prefixes = ["2021", "2022"]
+        input_directory = "some/prefix/Tracts-"
+        expected_output_file = str(tmp_path / "out_tracts.csv")
+
+        calls = {"combine": 0}
+
+        def fake_combine(*, year_prefixes, input_directory, output_file, is_city):
+            calls["combine"] += 1
+            assert year_prefixes == ["2021", "2022"]
+            assert input_directory == "some/prefix/Tracts-"
+            assert output_file == expected_output_file  # verify pass-through
+            assert is_city is False
+            return pd.DataFrame({"ok": [1]})
+
+        monkeypatch.setattr(ccp, "combine_yearly_status_files", fake_combine)
+
+        out = ccp.census_tract_data_processing(
+            year_prefixes=year_prefixes,
+            input_directory=input_directory,
+            output_file=expected_output_file,
+        )
+
+        assert calls == {"combine": 1}
+        assert list(out.columns) == ["ok"]
