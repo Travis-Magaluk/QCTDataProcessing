@@ -114,3 +114,50 @@ class TestTransformCombinedCityStatusDf:
 
         # c2: NQ then 2022 => gained => 2
         assert out.loc[out["GEO_ID"] == "c2", "City_Status_Change"].iloc[0] == 2
+
+
+class TestTransformCombinedTractStatusCarryForward:
+    def test_carry_forward_fills_missing_status_forward_only(self):
+        year_prefixes = ["2021", "2022", "2023"]
+
+        merged_df = pd.DataFrame(
+            {
+                "GEO_ID": ["t1", "t2"],
+                "NAME": ["Census Tract 1, X County", "Census Tract 2, X County"],
+                # After merging, year status columns may be NaN where tract missing that year
+                "QCT_Status": ["Q", "NQ"],              # treat as 2021
+                "QCT_Status_dup1": [np.nan, np.nan],    # treat as 2022 (missing)
+                "QCT_Status_dup2": ["NQ", "Q"],         # treat as 2023
+            }
+        )
+
+        out = ccp.transform_combined_tract_status_df(merged_df, year_prefixes=year_prefixes)
+
+        # t1: 2021=Q, 2022=NaN -> should carry-forward to Q, then 2023=NQ.
+        # Therefore last qualifying year should be 2022 (because 2022 becomes Q).
+        row_t1 = out[out["GEO_ID"] == "t1"].iloc[0]
+        assert row_t1["Last_Year"] == "2022"
+
+        # t2: 2021=NQ, 2022=NaN -> should carry-forward to NQ, then 2023=Q.
+        # Therefore last qualifying year should be 2023.
+        row_t2 = out[out["GEO_ID"] == "t2"].iloc[0]
+        assert row_t2["Last_Year"] == "2023"
+
+    def test_carry_forward_does_not_backfill_leading_missing_years(self):
+        year_prefixes = ["2021", "2022"]
+
+        merged_df = pd.DataFrame(
+            {
+                "GEO_ID": ["t3"],
+                "NAME": ["Census Tract 3, X County"],
+                "QCT_Status": [np.nan],   # treat as 2021 missing
+                "QCT_Status_dup1": ["Q"], # treat as 2022 present
+            }
+        )
+
+        out = ccp.transform_combined_tract_status_df(merged_df, year_prefixes=year_prefixes)
+
+        # No backfill: 2021 stays NaN, 2022 is Q -> last qualifying year should be 2022
+        row = out.iloc[0]
+        assert row["Last_Year"] == "2022"
+
