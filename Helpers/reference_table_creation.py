@@ -343,7 +343,7 @@ def build_tract_reference_table(
 
     # 4) Extract Census Tract and County
     extracted = merged_df["NAME"].astype(str).str.extract(
-        r"Census Tract (\d+\.?\d*), ([^,]+) County"
+        r"Census Tract (\d+\.?\d*)\s*[;,:-]\s*([^,]+) County"
     )
     extracted.columns = ["Census Tract", "County"]
 
