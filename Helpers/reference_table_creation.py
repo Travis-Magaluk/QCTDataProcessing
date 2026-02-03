@@ -147,6 +147,101 @@ def add_layer_qualifying_status_column(
     return out
 
 
+
+def add_status_change_column(
+    df: pd.DataFrame,
+    year_prefixes: List[str],
+) -> pd.DataFrame:
+    """
+    Add a derived "status change" column describing how a tract's eligibility changed
+    from the previous published layer to the current published layer.
+
+    Column name:
+        "Status Change: {y+1} Layer to {y+2} Layer"
+        where y is the most recent year in year_prefixes (uses year_prefixes[-1]).
+
+    Data requirements:
+        - year_prefixes must contain at least 4 years (you stated this is always true).
+        - df must contain per-year columns named: "QCT Status {year}" for each of the last 4 years.
+        - Values must be "Q" or "NQ".
+
+    IMPORTANT:
+        This classification uses ONLY the last four years of status values (oldest -> newest):
+            S1, S2, S3, S4  (S4 is the most recent year)
+
+    Rules (based on last 4 years; S4 is newest):
+      If S4 == "Q":
+        - If S3 == "NQ": "Gained Qualification Status"
+        - Else:          "Qualification Status Unchanged"
+
+      If S4 == "NQ":
+        - If S3 == "Q":  "Newly Disqualified (Grace)"
+        - Else if S2 == "Q" and S3 == "NQ" and S4 == "NQ":
+                         "In Grace Period (Year 2)"
+        - Else if S1 == "Q" and S2 == "NQ" and S3 == "NQ" and S4 == "NQ":
+                         "Fully Disqualified (After Grace)"
+        - Else:          "Qualification Status Unchanged"
+
+    Args:
+        df: Reference table containing the per-year "QCT Status {year}" columns.
+        year_prefixes: Ordered list of years (oldest -> newest). Must contain >= 4 years.
+
+    Returns:
+        Copy of df with the status change column appended.
+
+    Raises:
+        ValueError: If fewer than 4 years are provided.
+        KeyError: If any required status columns are missing.
+    """
+    if len(year_prefixes) < 4:
+        raise ValueError(
+            "add_status_change_column requires at least 4 years in year_prefixes "
+            "(uses last four years only)."
+        )
+
+    out = df.copy()
+
+    # Use ordered list position (not max()) for stability.
+    y = int(year_prefixes[-1])
+    new_col = f"Status Change: {y + 1} Layer to {y + 2} Layer"
+
+    years_to_use = year_prefixes[-4:]  # last four years only
+    status_cols = [f"QCT Status {yr}" for yr in years_to_use]
+
+    missing = [c for c in status_cols if c not in out.columns]
+    if missing:
+        raise KeyError(f"Missing required status columns: {missing}")
+
+    s1_col, s2_col, s3_col, s4_col = status_cols  # oldest -> newest
+
+    def classify(row) -> str:
+        s1 = row[s1_col]
+        s2 = row[s2_col]
+        s3 = row[s3_col]
+        s4 = row[s4_col]
+
+        # Currently qualifying
+        if s4 == "Q":
+            if s3 == "NQ":
+                return "Gained Qualification Status"
+            return "Qualification Status Unchanged"
+
+        # Currently non-qualifying
+        if s3 == "Q":
+            return "Newly Disqualified (Grace)"
+
+        if s2 == "Q" and s3 == "NQ" and s4 == "NQ":
+            return "In Grace Period (Year 2)"
+
+        if s1 == "Q" and s2 == "NQ" and s3 == "NQ" and s4 == "NQ":
+            return "Fully Disqualified (After Grace)"
+
+        return "Qualification Status Unchanged"
+
+    out[new_col] = out.apply(classify, axis=1)
+    return out
+
+
 # ---------- City: build + format (pure) ----------
 
 def build_city_reference_table(
@@ -439,7 +534,13 @@ def build_tract_reference_table(
         merged_df,
         year_prefixes=year_prefixes,
     )    
-    
+
+    # 7) Add column for Status Change
+    merged_df = add_status_change_column(
+        merged_df, 
+        year_prefixes=year_prefixes
+    )
+
     return merged_df
 
 
