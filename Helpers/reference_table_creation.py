@@ -69,6 +69,80 @@ def rename_tract_columns_prepare_for_merge(dataframe: pd.DataFrame, year: str) -
     }
     return dataframe.rename(columns=rename_dictionary)
 
+
+def add_layer_qualifying_status_column(
+    df: pd.DataFrame,
+    year_prefixes: List[str],
+) -> pd.DataFrame:
+    """
+    Add a derived column describing the tract's eligibility status for the *published* layer year.
+
+    Column name:
+        "Qualifying Status ({y+2} Layer)" where y is the most recent year in `year_prefixes`
+        (uses year_prefixes[-1], not max()).
+
+    IMPORTANT:
+        This classification uses ONLY the last three years of status values, even if more
+        years exist in the reference table.
+
+    Rules (based on last 3 years, oldest -> newest):
+      - If most recent year is "Q": "Qualifies"
+      - Else if last three years are all "NQ": "Does not qualify"
+      - Else (most recent year is "NQ" and either of the prior two years is "Q"):
+            "In grace period"
+
+    Assumptions:
+      - Per-year columns exist named: "QCT Status {year}"
+      - Values are only "Q" or "NQ" (no NaN expected after preprocessing/monitoring).
+
+    Args:
+        df: Reference table containing per-year "QCT Status {year}" columns.
+        year_prefixes: Ordered list of years (oldest -> newest). Must contain at least 3 years.
+
+    Returns:
+        Copy of df with the new "Qualifying Status (... Layer)" column appended.
+
+    Raises:
+        ValueError: If fewer than 3 years are provided (since you specified last-three-years only).
+        KeyError: If any of the required "QCT Status {year}" columns are missing.
+    """
+    if len(year_prefixes) < 3:
+        raise ValueError(
+            "add_layer_qualifying_status_column requires at least 3 years in year_prefixes "
+            "(uses last three years only)."
+        )
+
+    out = df.copy()
+
+    # Published layer year = most recent ACS year + 2 (uses ordered list position, not max())
+    published_year = int(year_prefixes[-1]) + 2
+    new_col = f"Qualifying Status ({published_year} Layer)"
+
+    # Use last three years ONLY
+    years_to_use = year_prefixes[-3:]
+    status_cols = [f"QCT Status {y}" for y in years_to_use]
+
+    missing = [c for c in status_cols if c not in out.columns]
+    if missing:
+        raise KeyError(f"Missing required status columns: {missing}")
+
+    def classify(row) -> str:
+        s0, s1, s2 = (row[status_cols[0]], row[status_cols[1]], row[status_cols[2]])
+
+        if s2 == "Q":
+            return "Qualifies"
+
+        # s2 is expected to be "NQ" for remaining cases
+        if s0 == "NQ" and s1 == "NQ" and s2 == "NQ":
+            return "Does not qualify"
+
+        # If we got here, s2 == "NQ" and at least one of prior two years is "Q"
+        return "In grace period"
+
+    out[new_col] = out.apply(classify, axis=1)
+    return out
+
+
 # ---------- City: build + format (pure) ----------
 
 def build_city_reference_table(
@@ -355,6 +429,12 @@ def build_tract_reference_table(
 
     merged_df.insert(0, "Census Tract", extracted["Census Tract"])
     merged_df.insert(0, "County", extracted["County"].astype("string"))
+
+    # 6) Add column for Qualifying Status
+    merged_df = add_layer_qualifying_status_column(
+        merged_df,
+        year_prefixes=year_prefixes,
+    )
 
     return merged_df
 
