@@ -113,16 +113,20 @@ def add_layer_qualifying_status_column(
         )
 
     out = df.copy()
+    
 
     # Published layer year = most recent ACS year + 2 (uses ordered list position, not max())
     published_year = int(year_prefixes[-1]) + 2
+    
     new_col = f"Qualifying Status ({published_year} Layer)"
-
+    
     # Use last three years ONLY
     years_to_use = year_prefixes[-3:]
+    
     status_cols = [f"QCT Status {y}" for y in years_to_use]
-
+    
     missing = [c for c in status_cols if c not in out.columns]
+    
     if missing:
         raise KeyError(f"Missing required status columns: {missing}")
 
@@ -429,13 +433,13 @@ def build_tract_reference_table(
 
     merged_df.insert(0, "Census Tract", extracted["Census Tract"])
     merged_df.insert(0, "County", extracted["County"].astype("string"))
-
+    
     # 6) Add column for Qualifying Status
     merged_df = add_layer_qualifying_status_column(
         merged_df,
         year_prefixes=year_prefixes,
-    )
-
+    )    
+    
     return merged_df
 
 
