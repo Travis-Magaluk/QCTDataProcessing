@@ -1,6 +1,5 @@
 import numpy as np
 import pandas as pd
-from pandas.testing import assert_frame_equal
 
 from Helpers.csv_combining_process import (
     transform_combined_tract_status_df,
