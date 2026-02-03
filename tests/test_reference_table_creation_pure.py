@@ -25,7 +25,7 @@ def test_add_layer_qualifying_status_column_uses_last_three_years_only():
         }
     )
 
-    out = rtc.add_layer_qualifying_status_column(df, year_prefixes)
+    out = add_layer_qualifying_status_column(df, year_prefixes)
     col = "Qualifying Status (2025 Layer)"  # 2023 + 2
 
     # Row 0: last three = 2021=Q, 2022=NQ, 2023=NQ => grace (NOT "qualifies" even though 2019/2020 are Q)
