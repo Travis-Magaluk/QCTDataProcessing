@@ -242,10 +242,6 @@ def add_status_change_column(
     return out
 
 
-from typing import List
-import pandas as pd
-
-
 def reorder_tract_reference_table_columns(
     df: pd.DataFrame,
     year_prefixes: List[str],
@@ -498,9 +494,16 @@ def add_statewide_row(
         pd.DataFrame: Tract reference table with the statewide row inserted
         at the top.
     """
+    y = int(year_prefixes[-1])
+    qualifying_col = f"Qualifying Status ({y + 2} Layer)"
+    status_change_col = f"Status Change: {y + 1} Layer to {y + 2} Layer"
+
+
     state_row = {col: None for col in df.columns}
     state_row["County"] = "StateWide"
     state_row["Census Tract"] = "N/A"
+    state_row[qualifying_col] = "N/A"
+    state_row[status_change_col] = "N/A"
 
     for year in year_prefixes:
         mfi = threshold_dictionary.get(f"{year}_MFI", 0)
@@ -510,7 +513,7 @@ def add_statewide_row(
         state_row[f"Median Family Income MOE {year}"] = moe
         state_row[f"MFI Minus MOE {year}"] = mfi + moe
         state_row[f"QCT Status {year}"] = (
-            "Statewide threshold: MFI + MOE used for eligibility comparison"
+            "← MFI + MOE"
         )
 
     state_df = pd.DataFrame([state_row])
