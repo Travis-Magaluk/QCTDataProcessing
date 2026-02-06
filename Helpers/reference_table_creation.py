@@ -242,6 +242,72 @@ def add_status_change_column(
     return out
 
 
+from typing import List
+import pandas as pd
+
+
+def reorder_tract_reference_table_columns(
+    df: pd.DataFrame,
+    year_prefixes: List[str],
+) -> pd.DataFrame:
+    """
+    Reorder tract reference table columns into a consistent, stakeholder-friendly layout.
+
+    Desired order:
+      1) County
+      2) Census Tract
+      3) Qualifying Status ({y+2} Layer)
+      4) Status Change: {y+1} Layer to {y+2} Layer
+      5) For each year in year_prefixes (in order):
+           - Median Family Income {year}
+           - Median Family Income MOE {year}
+           - MFI Minus MOE {year}
+           - QCT Status {year}
+
+    Notes:
+      - This function is pure and does not modify the input df in-place.
+      - If expected columns are missing, a KeyError is raised to surface upstream issues early.
+      - Extra columns (not part of the desired layout) are appended at the end
+        in their existing order.
+
+    Args:
+        df: The tract reference DataFrame with all expected columns present.
+        year_prefixes: Ordered list of years (oldest -> newest).
+
+    Returns:
+        A new DataFrame with columns reordered.
+    """
+    out = df.copy()
+
+    y = int(year_prefixes[-1])
+    qualifying_col = f"Qualifying Status ({y + 2} Layer)"
+    status_change_col = f"Status Change: {y + 1} Layer to {y + 2} Layer"
+
+    base_cols = ["County", "Census Tract", qualifying_col, status_change_col]
+
+    year_cols: List[str] = []
+    for yr in year_prefixes:
+        year_cols.extend(
+            [
+                f"Median Family Income {yr}",
+                f"Median Family Income MOE {yr}",
+                f"MFI Minus MOE {yr}",
+                f"QCT Status {yr}",
+            ]
+        )
+
+    desired = base_cols + year_cols
+
+    missing = [c for c in desired if c not in out.columns]
+    if missing:
+        raise KeyError(f"Missing expected columns for reordering: {missing}")
+
+    # Keep any additional columns (if present) at the end, preserving their current order.
+    extras = [c for c in out.columns if c not in desired]
+
+    return out[desired + extras]
+
+
 # ---------- City: build + format (pure) ----------
 
 def build_city_reference_table(
@@ -576,6 +642,10 @@ def format_tract_reference_table_for_excel(
         'StateWide' row prepended.
     """
     out = df.copy()
+
+    # reorder after you've added qualifying + status change columns
+    out = reorder_tract_reference_table_columns(out, year_prefixes=year_prefixes)
+    
     out = add_statewide_row(
         out,
         year_prefixes=year_prefixes,
