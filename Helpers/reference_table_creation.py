@@ -304,6 +304,171 @@ def reorder_tract_reference_table_columns(
     return out[desired + extras]
 
 
+from typing import List, Dict
+from openpyxl.worksheet.worksheet import Worksheet
+from openpyxl.styles import PatternFill
+from openpyxl.formatting.rule import FormulaRule, CellIsRule
+from openpyxl.utils import get_column_letter
+
+
+def _hex_no_hash(hex_color: str) -> str:
+    """Convert '#RRGGBB' -> 'RRGGBB' for openpyxl."""
+    return hex_color.lstrip("#").upper()
+
+
+def apply_reference_table_conditional_formatting(
+    ws: Worksheet,
+    year_prefixes: List[str],
+    header_row: int = 1,
+    data_start_row: int = 3,  # skip statewide row at 2
+    light_green: str = "#EBF1DE",
+    light_red: str = "#F2DCDB",
+    qualifies_fill: str = "#92D050",
+    in_grace_fill: str = "#99FF33",
+    status_change_fills: Dict[str, str] | None = None,
+) -> None:
+    """
+    Apply conditional formatting to the tract reference table worksheet.
+
+    Formatting rules:
+      - County, Census Tract: no formatting
+      - Qualifying Status (YYYY Layer):
+          * "Qualifies" -> qualifies_fill
+          * "In grace period" -> in_grace_fill
+      - Status Change column: uses status_change_fills mapping (no rule for "Qualification Status Unchanged")
+      - For each year, color the 4-column block:
+          (Median Family Income, MFI MOE, MFI Minus MOE, QCT Status)
+        based on "QCT Status {year}" value in that row:
+          * Q  -> light_green
+          * NQ -> light_red
+
+    Assumes headers are in header_row (typically 1).
+    Assumes the StateWide row is row 2 and should be skipped (data_start_row=3).
+    """
+    # Default (colorblind-friendlier) palette for status change:
+    # - Unchanged: no rule
+    # - Positive: blue
+    # - Grace escalation: yellow -> amber -> stronger warning
+    if status_change_fills is None:
+        status_change_fills = {
+            "Gained Qualification Status": "#4477AA",      # blue
+            "Newly Disqualified (Grace)": "#EEDD88",       # pale yellow
+            "In Grace Period (Year 2)": "#EECC66",         # amber
+            "Fully Disqualified (After Grace)": "#DDAA33", # stronger amber/orange
+            # "Qualification Status Unchanged": no fill / no rule
+        }
+
+    max_row = ws.max_row
+    if max_row < data_start_row:
+        return  # nothing to format
+
+    # Build header -> column index map
+    header_map: Dict[str, int] = {}
+    for cell in ws[header_row]:
+        if cell.value is None:
+            continue
+        header_map[str(cell.value).strip()] = cell.column
+
+    # Compute dynamic header names
+    y = int(year_prefixes[-1])
+    qualifying_header = f"Qualifying Status ({y + 2} Layer)"
+    status_change_header = f"Status Change: {y + 1} Layer to {y + 2} Layer"
+
+    # ---------- Qualifying Status column ----------
+    if qualifying_header in header_map:
+        qcol_idx = header_map[qualifying_header]
+        qcol_letter = get_column_letter(qcol_idx)
+        q_range = f"{qcol_letter}{data_start_row}:{qcol_letter}{max_row}"
+
+        ws.conditional_formatting.add(
+            q_range,
+            CellIsRule(
+                operator="equal",
+                formula=['"Qualifies"'],
+                fill=PatternFill(
+                    fill_type="solid",
+                    start_color=_hex_no_hash(qualifies_fill),
+                    end_color=_hex_no_hash(qualifies_fill),
+                ),
+            ),
+        )
+        ws.conditional_formatting.add(
+            q_range,
+            CellIsRule(
+                operator="equal",
+                formula=['"In grace period"'],
+                fill=PatternFill(
+                    fill_type="solid",
+                    start_color=_hex_no_hash(in_grace_fill),
+                    end_color=_hex_no_hash(in_grace_fill),
+                ),
+            ),
+        )
+
+    # ---------- Status Change column ----------
+    if status_change_header in header_map:
+        scol_idx = header_map[status_change_header]
+        scol_letter = get_column_letter(scol_idx)
+        s_range = f"{scol_letter}{data_start_row}:{scol_letter}{max_row}"
+
+        for label, color in status_change_fills.items():
+            ws.conditional_formatting.add(
+                s_range,
+                CellIsRule(
+                    operator="equal",
+                    formula=[f'"{label}"'],
+                    fill=PatternFill(
+                        fill_type="solid",
+                        start_color=_hex_no_hash(color),
+                        end_color=_hex_no_hash(color),
+                    ),
+                ),
+            )
+
+    # ---------- Year-bundle formatting (MFI/MOE/MFI-MOE/QCT Status) ----------
+    green_fill = PatternFill(
+        fill_type="solid",
+        start_color=_hex_no_hash(light_green),
+        end_color=_hex_no_hash(light_green),
+    )
+    red_fill = PatternFill(
+        fill_type="solid",
+        start_color=_hex_no_hash(light_red),
+        end_color=_hex_no_hash(light_red),
+    )
+
+    for yr in year_prefixes:
+        start_header = f"Median Family Income {yr}"
+        end_header = f"QCT Status {yr}"  # also used as the status trigger cell
+        if start_header not in header_map or end_header not in header_map:
+            raise KeyError(f"Missing expected year headers for {yr}: '{start_header}' and/or '{end_header}'")
+
+        start_idx = header_map[start_header]
+        end_idx = header_map[end_header]
+        start_letter = get_column_letter(start_idx)
+        end_letter = get_column_letter(end_idx)
+        status_letter = get_column_letter(end_idx)
+
+        # Apply to the whole 4-column block for that year
+        block_range = f"{start_letter}{data_start_row}:{end_letter}{max_row}"
+
+        # Relative row (data_start_row), absolute column (status_letter)
+        ws.conditional_formatting.add(
+            block_range,
+            FormulaRule(
+                formula=[f'=${status_letter}{data_start_row}="Q"'],
+                fill=green_fill,
+            ),
+        )
+        ws.conditional_formatting.add(
+            block_range,
+            FormulaRule(
+                formula=[f'=${status_letter}{data_start_row}="NQ"'],
+                fill=red_fill,
+            ),
+        )
+
+
 # ---------- City: build + format (pure) ----------
 
 def build_city_reference_table(
@@ -757,4 +922,23 @@ def create_tracts_reference_table(
         index=False,
         engine="openpyxl",
     )
+
+    # Re-open and apply conditional formatting
+    wb = load_workbook(output_path)
+    ws = wb.active  # or wb["Sheet1"] if you want explicit
+
+    apply_reference_table_conditional_formatting(
+        ws,
+        year_prefixes=year_prefixes,
+        header_row=1,
+        data_start_row=3,  # skip statewide row in row 2
+        # You can pass your specific hex colors here if you want to override defaults
+        light_green="#EBF1DE",
+        light_red="#F2DCDB",
+        qualifies_fill="#92D050",
+        in_grace_fill="#99FF33",
+    )
+
+    wb.save(output_path)
+    
     return formatted
