@@ -138,10 +138,10 @@ def add_layer_qualifying_status_column(
 
         # s2 is expected to be "NQ" for remaining cases
         if s0 == "NQ" and s1 == "NQ" and s2 == "NQ":
-            return "Does not qualify"
+            return "Does Not Qualify"
 
         # If we got here, s2 == "NQ" and at least one of prior two years is "Q"
-        return "In grace period"
+        return "In Grace Period"
 
     out[new_col] = out.apply(classify, axis=1)
     return out
@@ -161,7 +161,7 @@ def add_status_change_column(
         where y is the most recent year in year_prefixes (uses year_prefixes[-1]).
 
     Data requirements:
-        - year_prefixes must contain at least 4 years (you stated this is always true).
+        - year_prefixes must contain at least 4 years
         - df must contain per-year columns named: "QCT Status {year}" for each of the last 4 years.
         - Values must be "Q" or "NQ".
 
@@ -223,20 +223,20 @@ def add_status_change_column(
         # Currently qualifying
         if s4 == "Q":
             if s3 == "NQ":
-                return "Gained Qualification Status"
-            return "Qualification Status Unchanged"
+                return "Newly Qualifying"
+            return "Status Unchanged"
 
         # Currently non-qualifying
         if s3 == "Q":
-            return "Newly Disqualified (Grace)"
+            return "Entering Grace Period (Year 1)"
 
         if s2 == "Q" and s3 == "NQ" and s4 == "NQ":
-            return "In Grace Period (Year 2)"
+            return "Leaving Grace Period (Year 2)"
 
         if s1 == "Q" and s2 == "NQ" and s3 == "NQ" and s4 == "NQ":
-            return "Fully Disqualified (After Grace)"
+            return "Fully Not Qualifying"
 
-        return "Qualification Status Unchanged"
+        return "Status Unchanged"
 
     out[new_col] = out.apply(classify, axis=1)
     return out
@@ -513,6 +513,17 @@ def build_tract_reference_table(
 
     merged_df["NAME"] = merged_df[name_columns].bfill(axis=1).iloc[:, 0]
     merged_df = merged_df.drop(columns=[c for c in name_columns if c != "NAME"])
+
+
+    # 3.5) Forward-Fill missing QCT Status across years (oldest -> newest)
+    # Only fills NaN procuded by the outer merge; no backfill
+    qct_status_cols = [f"QCT Status {year}" for year in year_prefixes]
+    missing_cols = [c for c in qct_status_cols if c not in merged_df.columns]
+    if missing_cols:
+        raise KeyError(f"Missing required QCT Status Columns for forward fill: {missing_cols}")
+
+    merged_df[qct_status_cols] = merged_df[qct_status_cols].ffill(axis=1)
+
 
     # 4) Extract Census Tract and County
     extracted = merged_df["NAME"].astype(str).str.extract(
