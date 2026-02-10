@@ -363,10 +363,22 @@ def build_city_reference_table(
     merged_df[f"Total Percent Poverty {first_year}"] = pd.to_numeric(
         merged_df[f"Total Percent Poverty {first_year}"], errors="coerce"
     )
-
-    merged_df[f"Qualify {first_year}"] = merged_df[f"Total Percent Poverty {first_year}"].apply(
-        lambda x: "Q" if pd.notna(x) and x >= 15.5 else "NQ"
+    merged_df[f"Population {first_year}"] = pd.to_numeric(
+        merged_df[f"Population {first_year}"], errors="coerce"
     )
+
+    merged_df[f"Qualify {first_year}"] = merged_df.apply(
+        lambda row: "Q"
+        if (
+            pd.notna(row[f"Total Percent Poverty {first_year}"])
+            and row[f"Total Percent Poverty {first_year}"] >= 15.5
+            and pd.notna(row[f"Population {first_year}"])
+            and row[f"Population {first_year}"] < 100_000
+        )
+        else "NQ",
+        axis=1,
+    )
+
 
     for year in year_prefixes[1:]:
         merged_df = pd.merge(
@@ -380,9 +392,20 @@ def build_city_reference_table(
         merged_df[f"Total Percent Poverty {year}"] = pd.to_numeric(
             merged_df[f"Total Percent Poverty {year}"], errors="coerce"
         )
+        merged_df[f"Population {year}"] = pd.to_numeric(
+            merged_df[f"Population {year}"], errors="coerce"
+        )
 
-        merged_df[f"Qualify {year}"] = merged_df[f"Total Percent Poverty {year}"].apply(
-            lambda x: "Q" if pd.notna(x) and x >= 15.5 else "NQ"
+        merged_df[f"Qualify {year}"] = merged_df.apply(
+            lambda row: "Q"
+            if (
+                pd.notna(row[f"Total Percent Poverty {year}"])
+                and row[f"Total Percent Poverty {year}"] >= 15.5
+                and pd.notna(row[f"Population {year}"])
+                and row[f"Population {year}"] < 100_000
+            )
+            else "NQ",
+            axis=1,
         )
 
     # Consolidate NAME columns
