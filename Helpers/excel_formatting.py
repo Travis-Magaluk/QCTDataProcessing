@@ -410,3 +410,164 @@ def apply_all_excel_formatting(
     add_excel_table_minimal_style(ws, table_name="TractsTable", header_row=1)
 
     wb.save(output_path)
+
+
+
+# ------------------ CITY REFERENCE TABLE --------------------
+
+# --- changes for CITY reference table conditional formatting ---
+# Key differences vs tracts:
+# 1) No Status Change column
+# 2) Year blocks are: Population / Percent Poverty / Poverty MOE / City Qualifying Status
+# 3) Year-block fill is driven by "City Qualifying Status {year}" (Q vs NQ)
+
+def apply_city_reference_table_conditional_formatting(
+    ws: Worksheet,
+    year_prefixes: List[str],
+    header_row: int = 1,
+    data_start_row: int = 2,  # cities table typically has no statewide row; change if yours differs
+    light_green: str = "#EBF1DE",
+    light_red: str = "#F2DCDB",
+    qualifies_fill: str = "#92D050",
+    in_grace_fill: str = "#99FF33",
+) -> None:
+    max_row = ws.max_row
+    if max_row < data_start_row:
+        return
+
+    # Build header -> column index map
+    header_map: Dict[str, int] = {}
+    for cell in ws[header_row]:
+        if cell.value is None:
+            continue
+        header_map[str(cell.value).strip()] = cell.column
+
+    # Dynamic header names for the published layer column
+    y = int(year_prefixes[-1])
+    qualifying_header = f"City Qualifying Status ({y + 2} Layer)"
+
+    # ---------- Published-layer Qualifying Status column ----------
+    if qualifying_header in header_map:
+        qcol_idx = header_map[qualifying_header]
+        qcol_letter = get_column_letter(qcol_idx)
+        q_range = f"{qcol_letter}{data_start_row}:{qcol_letter}{max_row}"
+
+        ws.conditional_formatting.add(
+            q_range,
+            CellIsRule(
+                operator="equal",
+                formula=['"Qualifies"'],
+                fill=PatternFill(
+                    fill_type="solid",
+                    start_color=_hex_no_hash(qualifies_fill),
+                    end_color=_hex_no_hash(qualifies_fill),
+                ),
+            ),
+        )
+        ws.conditional_formatting.add(
+            q_range,
+            CellIsRule(
+                operator="equal",
+                formula=['"In Grace Period"'],
+                fill=PatternFill(
+                    fill_type="solid",
+                    start_color=_hex_no_hash(in_grace_fill),
+                    end_color=_hex_no_hash(in_grace_fill),
+                ),
+            ),
+        )
+        # Note: no rule for "Does Not Qualify" (leave default)
+
+    # ---------- Year-bundle formatting (Population/Poverty/Poverty MOE/City Qualifying Status) ----------
+    green_fill = PatternFill(
+        fill_type="solid",
+        start_color=_hex_no_hash(light_green),
+        end_color=_hex_no_hash(light_green),
+    )
+    red_fill = PatternFill(
+        fill_type="solid",
+        start_color=_hex_no_hash(light_red),
+        end_color=_hex_no_hash(light_red),
+    )
+
+    for yr in year_prefixes:
+        start_header = f"Population {yr}"
+        end_header = f"City Qualifying Status {yr}"  # also the trigger cell
+
+        if start_header not in header_map or end_header not in header_map:
+            raise KeyError(
+                f"Missing expected city year headers for {yr}: '{start_header}' and/or '{end_header}'"
+            )
+
+        start_idx = header_map[start_header]
+        end_idx = header_map[end_header]
+        start_letter = get_column_letter(start_idx)
+        end_letter = get_column_letter(end_idx)
+        status_letter = get_column_letter(end_idx)
+
+        # Apply to the whole 4-column block for that year
+        block_range = f"{start_letter}{data_start_row}:{end_letter}{max_row}"
+
+        ws.conditional_formatting.add(
+            block_range,
+            FormulaRule(
+                formula=[f'=${status_letter}{data_start_row}="Q"'],
+                fill=green_fill,
+            ),
+        )
+        ws.conditional_formatting.add(
+            block_range,
+            FormulaRule(
+                formula=[f'=${status_letter}{data_start_row}="NQ"'],
+                fill=red_fill,
+            ),
+        )
+
+
+def apply_all_city_excel_formatting(
+    output_path: str,
+    year_prefixes: List[str],
+    *,
+    header_row: int = 1,
+    data_start_row: int = 2,  # cities sheet typically has no statewide row; change if needed
+    table_name: str = "CitiesTable",
+) -> None:
+    """
+    Open the exported city reference table workbook, apply conditional formatting and
+    convert the data range into an Excel Table (minimal style), then save.
+
+    Currently applies:
+      1) City conditional formatting (year-block shading + published-layer qualifying column)
+      2) Excel Table creation with minimal styling (no stripes)
+
+    Args:
+        output_path: Path to the Excel file already written via pandas/openpyxl.
+        year_prefixes: Ordered list of years (oldest -> newest).
+        header_row: Row index containing column headers.
+        data_start_row: First row of data (row after header). Set to 3 if you later add a special row.
+        table_name: Excel table name (must be unique within workbook).
+    """
+    wb = load_workbook(output_path)
+    ws = wb.active
+
+    # 1) Conditional formatting for city reference table
+    apply_city_reference_table_conditional_formatting(
+        ws,
+        year_prefixes=year_prefixes,
+        header_row=header_row,
+        data_start_row=data_start_row,
+        light_green="#EBF1DE",
+        light_red="#F2DCDB",
+        qualifies_fill="#92D050",
+        in_grace_fill="#99FF33",
+    )
+
+    # 2) Convert to an Excel Table (minimal / no stripes)
+    add_excel_table_minimal_style(
+        ws,
+        table_name=table_name,
+        header_row=header_row,
+        data_start_row=data_start_row,
+    )
+
+    wb.save(output_path)
