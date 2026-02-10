@@ -384,7 +384,7 @@ def apply_all_excel_formatting(
         ws,
         year_prefixes=year_prefixes,
         header_row=1,
-        data_start_row=3,
+        data_start_row=2,
         currency_format='"$"#,##0',
     )
 
