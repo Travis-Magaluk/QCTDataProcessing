@@ -437,7 +437,7 @@ def build_city_reference_table(
         merged_df[f"Population {first_year}"], errors="coerce"
     )
 
-    merged_df[f"Qualify {first_year}"] = merged_df.apply(
+    merged_df[f"City Qualifying Status {first_year}"] = merged_df.apply(
         lambda row: "Q"
         if (
             pd.notna(row[f"Total Percent Poverty {first_year}"])
@@ -466,7 +466,7 @@ def build_city_reference_table(
             merged_df[f"Population {year}"], errors="coerce"
         )
 
-        merged_df[f"Qualify {year}"] = merged_df.apply(
+        merged_df[f"City Qualifying Status {year}"] = merged_df.apply(
             lambda row: "Q"
             if (
                 pd.notna(row[f"Total Percent Poverty {year}"])
@@ -521,6 +521,12 @@ def format_city_reference_table_for_excel(
         display column names and numeric types preserved.
     """
     out = df.copy()
+
+    # 6) Add column for Qualifying Status
+    out = add_layer_city_qualifying_status_column(
+        out,
+        year_prefixes=year_prefixes,
+    )    
 
     # 1) Ensure population columns are numeric ints (nullable)
     population_columns = [col for col in out.columns if col.startswith("Population ")]
