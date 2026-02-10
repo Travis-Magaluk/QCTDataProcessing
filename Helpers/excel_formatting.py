@@ -48,7 +48,7 @@ def apply_reference_table_conditional_formatting(
     # - Grace escalation: yellow -> amber -> stronger warning
     if status_change_fills is None:
         status_change_fills = {
-            "Newly Qualifying": "#4477AA",      # blue
+            "Newly Qualifying": "#95B3D7",      # blue
             "Entering Grace Period (Year 1)": "#EEDD88",       # pale yellow
             "Leaving Grace Period (Year 2)": "#EECC66",         # amber
             "Fully Not Qualifying": "#DDAA33", # stronger amber/orange
