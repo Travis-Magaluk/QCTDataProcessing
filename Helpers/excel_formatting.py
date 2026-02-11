@@ -566,8 +566,7 @@ def apply_all_city_excel_formatting(
     add_excel_table_minimal_style(
         ws,
         table_name=table_name,
-        header_row=header_row,
-        data_start_row=data_start_row,
+        header_row=header_row
     )
 
     wb.save(output_path)

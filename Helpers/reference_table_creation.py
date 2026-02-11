@@ -792,6 +792,8 @@ def create_city_reference_table(
     Returns:
         pd.DataFrame: The final reference table written to Excel.
     """
+    from Helpers.excel_formatting import apply_all_city_excel_formatting
+
     csv_files = [f"{input_directory}{year}.csv" for year in year_prefixes]
     dfs_by_year = {year_prefixes[i]: pd.read_csv(csv_files[i]) for i in range(len(year_prefixes))}
 
@@ -799,6 +801,12 @@ def create_city_reference_table(
     formatted = format_city_reference_table_for_excel(merged, year_prefixes=year_prefixes)
 
     formatted.to_excel(f"{output_directory}{output_filename}", index=False, engine="openpyxl")
+
+    apply_all_city_excel_formatting(
+        output_path=f"{output_directory}{output_filename}",
+        year_prefixes=year_prefixes
+    )
+
     return formatted
 
 def create_tracts_reference_table(
