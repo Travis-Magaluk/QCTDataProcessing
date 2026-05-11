@@ -403,6 +403,7 @@ def build_city_reference_table(
       2) Merges all years on GEO_ID using an outer join.
       3) Adds a per-year qualification flag column:
            'Qualify <year>' = "Q" if 'Total Percent Poverty <year>' >= 15.5 else "NQ"
+           AND Population < 1,000,000
       4) Consolidates NAME columns created during merges by backfilling across them,
          keeping a single NAME column.
 
@@ -443,7 +444,7 @@ def build_city_reference_table(
             pd.notna(row[f"Total Percent Poverty {first_year}"])
             and row[f"Total Percent Poverty {first_year}"] >= 15.5
             and pd.notna(row[f"Population {first_year}"])
-            and row[f"Population {first_year}"] < 100_000
+            and row[f"Population {first_year}"] < 1_000_000
         )
         else "NQ",
         axis=1,
@@ -472,7 +473,7 @@ def build_city_reference_table(
                 pd.notna(row[f"Total Percent Poverty {year}"])
                 and row[f"Total Percent Poverty {year}"] >= 15.5
                 and pd.notna(row[f"Population {year}"])
-                and row[f"Population {year}"] < 100_000
+                and row[f"Population {year}"] < 1_000_000
             )
             else "NQ",
             axis=1,
