@@ -1,0 +1,192 @@
+# QCT Data Processing
+
+A data pipeline for determining New York State Qualified Census Tract (QCT) eligibility using U.S. Census American Community Survey (ACS) data, with output formatted for ArcGIS geospatial layer publication.
+
+---
+
+## Background
+
+**Qualified Census Tracts (QCTs)** are census tracts designated by the federal government as low-income areas. In New York State, QCT status is used to determine eligibility for historic preservation tax credit programs administered by the NY State Historic Preservation Office (SHPO). Properties located within a qualifying tract may be eligible for enhanced homeowner or commercial tax credits.
+
+Eligibility is determined annually using U.S. Census Bureau ACS 5-Year Estimates. For tracts, the qualification threshold is based on Median Family Income (MFI) relative to the Area Median Income benchmark for that year. For cities, eligibility is based on poverty rates from the Census S1701 table. Because ACS 5-year estimates are released on a two-year lag, data collected in year `Y` is published as a layer for year `Y+2`.
+
+This pipeline automates the full workflow: downloading and cleaning raw ACS data, applying qualification logic across multiple years, tracking year-over-year status changes, and generating formatted Excel reference tables consumed by ArcGIS to publish the official qualifying layer.
+
+---
+
+## Pipeline Overview
+
+```
+ACS Raw Data (Census Bureau)
+  ├── Tract-level:  B19113 — Median Family Income by Census Tract
+  └── City-level:   S1701  — Poverty Status by Place
+          │
+          ▼
+  [Stage 1 — Helpers] Transform & clean each year's data
+  Apply qualification threshold → assign Q / NQ status per tract/city
+          │
+          ▼
+  [Stage 2 — Helpers] Combine 3 consecutive years
+  Generate Qualification Code (0/1/2), Status Change (0–3), Qualifies Until
+          │
+          ▼
+  [Notebooks] Build Excel reference tables with conditional formatting
+  Add "Qualifying Status for Layer" column
+  Overlay historic district boundaries (via SQL spatial queries)
+          │
+          ▼
+  ArcGIS → Published map layers for SHPO tax credit programs
+```
+
+---
+
+## Repository Structure
+
+```
+QCT_data_processing/
+│
+├── README.md                              # This file
+├── A_readme.ipynb                         # Operational runbook (ACS download steps,
+│                                          #   threshold update instructions)
+│
+├── Helpers/                               # Core processing package
+│   ├── __init__.py
+│   ├── acs_data_processing.py             # Stage 1: Load and clean raw ACS CSVs
+│   ├── csv_combining_process.py           # Stage 2: Combine years, assign codes
+│   ├── value_column_processing.py         # Shared utilities (thresholds, coding logic)
+│   ├── reference_table_creation.py        # Build reference tables for Excel output
+│   └── excel_formatting.py               # Apply conditional formatting (openpyxl)
+│
+├── SQL/                                   # Spatial overlay queries (SQL Server)
+│   ├── commercial_historic_district_tract_overlay.sql
+│   └── homeowner_historic_district_tract_overlay.sql
+│
+├── Raw_Data/                              # Input data (not committed — download fresh each cycle)
+│   ├── ACS_Tracts/                        # B19113 tract-level CSVs, one per year
+│   │   └── MetaData and Notes/
+│   └── Cities/                            # S1701 city-level CSVs, one per year
+│       └── MetadataAndNotes/
+│
+├── Processed_Data/                        # Generated output (excluded from git)
+│
+├── tests/                                 # pytest test suite
+│   └── README.md                          # How to run tests and what each file covers
+│
+│   Workflow notebooks (run in order):
+├── census_tract_data_processing.ipynb     # Process tract data for one or more years
+├── city_data_processing.ipynb             # Process city data for one or more years
+├── generate_qct_reference_tables.ipynb   # Build final Excel reference tables
+│
+│   Development / archive notebooks:
+├── homeowner_reference_table_experiment.ipynb
+├── test_HD_analysis_addition_prototype.ipynb
+├── Z_comparing_tracts_results.ipynb
+├── Z_develop_compare.ipynb
+├── Z_exploration.ipynb
+└── Z_testing.ipynb
+```
+
+---
+
+## Setup
+
+**Python version:** 3.9+
+
+**Install dependencies:**
+
+```bash
+pip install -r requirements.txt
+```
+
+**Dependencies** (`requirements.txt`):
+
+| Package | Purpose |
+|---------|---------|
+| `pandas` | Data transformation and CSV I/O |
+| `numpy` | Numeric operations |
+| `openpyxl` | Excel file generation and formatting |
+| `pytest` | Test runner |
+
+---
+
+## How to Run the Pipeline
+
+Follow these steps each annual processing cycle. See `A_readme.ipynb` for detailed instructions on downloading ACS data and updating the threshold dictionary.
+
+### Step 1 — Download ACS data
+
+Download the following tables from [data.census.gov](https://data.census.gov) for the new data year:
+
+- **Tracts:** Table `B19113` (Median Family Income in the Past 12 Months) — New York State, Census Tract geography, 5-Year Estimates
+- **Cities:** Table `S1701` (Poverty Status in the Past 12 Months) — New York State, Place geography, 5-Year Estimates
+
+Save the CSV files to:
+- `Raw_Data/ACS_Tracts/ACSDT5Y{year}.B19113-Data.csv`
+- `Raw_Data/Cities/ACSST5Y{year}.S1701-Data.csv`
+
+### Step 2 — Update the threshold dictionary
+
+In `census_tract_data_processing.ipynb`, add the new year's MFI and MOE values to `threshold_dictionary`. The qualification threshold is computed as `MFI + MOE` for that year.
+
+### Step 3 — Process tract data
+
+Run `census_tract_data_processing.ipynb`:
+- **Stage 1** cleans the new year's raw B19113 data and outputs `Processed_Data/Tracts/Tracts-{year}.csv`
+- **Stage 2** combines the 3 most recent years and outputs `Tracts_Combined_{layer_year}_Layer.csv`
+
+### Step 4 — Process city data
+
+Run `city_data_processing.ipynb`:
+- **Stage 1** cleans the new year's raw S1701 data and outputs per-year city CSVs
+- **Stage 2** combines the 3 most recent years and outputs city status with SHPO codes
+
+### Step 5 — Generate reference tables
+
+Run `generate_qct_reference_tables.ipynb`:
+- Merges processed tract and city data across years
+- Computes the qualifying status column for the published layer
+- Applies conditional formatting
+- Outputs Excel reference workbooks to `Processed_Data/`
+
+### Step 6 — Publish to ArcGIS
+
+Load the Excel output into ArcGIS and join to the census tract/place feature classes to publish the updated qualifying layer.
+
+---
+
+## Key Concepts
+
+| Term | Definition |
+|------|-----------|
+| **QCT** | Qualified Census Tract — a census tract or city designated as low-income for tax credit purposes |
+| **Qualification threshold** | `MFI + MOE` for the given ACS data year; tracts with `Median Family Income − MOE` below this value qualify |
+| **Q / NQ** | Qualifies / Does Not Qualify — per-year status assigned to each tract or city |
+| **Qualification Code** | `0` = does not qualify; `1` = qualifies but status will expire; `2` = currently qualifies |
+| **Status Change** | `0` = unchanged NQ; `1` = lost qualification; `2` = gained qualification; `3` = unchanged Q |
+| **Grace period** | A tract that qualified in at least one of the prior 2 years but not the most recent year — remains "In grace period" on the published layer |
+| **Qualifying Status (Layer)** | Derived column using the last 3 years: `Qualifies`, `In grace period`, or `Does not qualify` |
+| **Year Published** | The ACS data year + 2 (due to Census release lag). Data year 2024 → published as the 2026 layer. |
+| **SHPO Code** | Internal designation (`0`, `1`, `2`) used by SHPO to drive ArcGIS symbology |
+
+---
+
+## Testing
+
+Run the full test suite from the project root:
+
+```bash
+pytest tests/
+```
+
+See `tests/README.md` for a breakdown of each test file and the pure-vs-IO test organization pattern.
+
+---
+
+## Data Sources
+
+- **ACS 5-Year Estimates, Table B19113** — Median Family Income by Census Tract
+  [https://data.census.gov](https://data.census.gov)
+- **ACS 5-Year Estimates, Table S1701** — Poverty Status by Place
+  [https://data.census.gov](https://data.census.gov)
+- **HUD QCT Definitions** — Federal definitions and annual designations
+  [https://www.huduser.gov/portal/datasets/qct.html](https://www.huduser.gov/portal/datasets/qct.html)
