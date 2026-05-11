@@ -1,3 +1,22 @@
+"""
+test_value_column_processing_io — IO tests for value_column_processing.py.
+
+Tests functions that load CSVs from disk or write CSVs to disk, using
+tmp_path fixtures and targeted monkeypatching.
+
+Coverage:
+  test_load_and_combine_csv_files_city_uses_add_qual_year_three_years
+      — Verifies add_qual_year is called once per year (monkeypatched) and
+        that the resulting merge includes year-specific columns with correct suffixes.
+  test_load_and_combine_csv_files_outer_join_missing_geo_ids
+      — Verifies that tracts present in only some years are retained via outer
+        join, with NaN in missing year columns.
+  test_save_dataframe_creates_new_file
+      — Creates a new CSV and returns the original DataFrame.
+  test_save_dataframe_overwrites_existing
+      — Deletes the existing file and writes new contents; confirms the
+        deletion message is printed to stdout.
+"""
 import pandas as pd
 from pandas.testing import assert_frame_equal
 import Helpers.value_column_processing as vcp

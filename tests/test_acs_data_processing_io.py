@@ -1,3 +1,17 @@
+"""
+test_acs_data_processing_io — IO-wrapper tests for acs_data_processing.py.
+
+Tests the file-reading and file-writing behavior of the IO wrappers using
+tmp_path fixtures and monkeypatching of the underlying pure transforms.
+
+Coverage:
+  TestProcessCityData         — writes one output CSV per year with correct naming convention,
+                                passes keep_all through to transform, output matches
+                                transform_city_df applied to the same raw file.
+  TestProcessTractDataMulti   — raises FileNotFoundError for missing input, writes output
+                                and matches transform_tract_df, calls get_threshold_for_year
+                                once per year in order.
+"""
 import pandas as pd
 import pytest
 from pandas.testing import assert_frame_equal

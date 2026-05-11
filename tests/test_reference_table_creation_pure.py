@@ -1,3 +1,28 @@
+"""
+test_reference_table_creation_pure — Pure-function tests for reference_table_creation.py.
+
+Tests column renaming, layer-status classification, and status-change classification
+using in-memory DataFrames. No file I/O performed.
+
+Coverage:
+  test_add_layer_qualifying_status_column_uses_last_three_years_only
+      — Only the last 3 years of QCT Status columns drive the Qualifies / In Grace Period /
+        Does Not Qualify result; older years are ignored regardless of their status.
+  test_rename_city_columns_prepare_for_merge_basic
+      — All four city ACS columns are renamed with the year suffix; other columns unchanged.
+  test_rename_city_columns_does_not_touch_unrelated_columns
+      — Columns not in the rename map are preserved as-is.
+  test_rename_tract_columns_prepare_for_merge_basic
+      — All four tract ACS columns renamed with year suffix.
+  test_rename_tract_columns_missing_columns_is_safe
+      — Missing columns in the rename map are silently skipped (pandas rename behavior).
+  test_add_status_change_column_last_four_year_rules
+      — All five status-change labels are exercised:
+        Entering Grace Period (Year 1), Leaving Grace Period (Year 2),
+        Fully Not Qualifying, Newly Qualifying, Status Unchanged.
+  test_add_status_change_column_raises_keyerror_when_required_status_column_missing
+      — Raises KeyError with the missing column name when a required year is absent.
+"""
 import pandas as pd
 import pytest
 from pandas.testing import assert_frame_equal
@@ -31,13 +56,13 @@ def test_add_layer_qualifying_status_column_uses_last_three_years_only():
     col = "Qualifying Status (2025 Layer)"  # 2023 + 2
 
     # Row 0: last three = 2021=Q, 2022=NQ, 2023=NQ => grace (NOT "qualifies" even though 2019/2020 are Q)
-    assert out.loc[0, col] == "In grace period"
+    assert out.loc[0, col] == "In Grace Period"
 
     # Row 1: last is Q => qualifies
     assert out.loc[1, col] == "Qualifies"
 
     # Row 2: last three = NQ, NQ, NQ => does not qualify (older Q ignored)
-    assert out.loc[2, col] == "Does not qualify"
+    assert out.loc[2, col] == "Does Not Qualify"
     
 
 def test_rename_city_columns_prepare_for_merge_basic():
@@ -146,20 +171,20 @@ def test_add_status_change_column_last_four_year_rules():
     out = add_status_change_column(df, year_prefixes=year_prefixes)
     col = "Status Change: 2024 Layer to 2025 Layer"
 
-    # Row 0: Q Q Q NQ  -> Newly Disqualified (Grace)
-    assert out.loc[0, col] == "Newly Disqualified (Grace)"
+    # Row 0: Q Q Q NQ  -> qualified last year, now NQ => entering grace period year 1
+    assert out.loc[0, col] == "Entering Grace Period (Year 1)"
 
-    # Row 1: Q Q NQ NQ -> In Grace Period (Year 2)
-    assert out.loc[1, col] == "In Grace Period (Year 2)"
+    # Row 1: Q Q NQ NQ -> was Q two years ago, NQ for last two => leaving grace period year 2
+    assert out.loc[1, col] == "Leaving Grace Period (Year 2)"
 
-    # Row 2: Q NQ NQ NQ -> Fully Disqualified (After Grace)
-    assert out.loc[2, col] == "Fully Disqualified (After Grace)"
+    # Row 2: Q NQ NQ NQ -> was Q three years ago, NQ for last three => fully not qualifying
+    assert out.loc[2, col] == "Fully Not Qualifying"
 
-    # Row 3: Q Q NQ Q  -> Gained Qualification Status
-    assert out.loc[3, col] == "Gained Qualification Status"
+    # Row 3: Q Q NQ Q  -> newly qualifying in most recent year
+    assert out.loc[3, col] == "Newly Qualifying"
 
-    # Row 4: NQ NQ NQ NQ -> Qualification Status Unchanged
-    assert out.loc[4, col] == "Qualification Status Unchanged"
+    # Row 4: NQ NQ NQ NQ -> never qualified in any of the four years
+    assert out.loc[4, col] == "Status Unchanged"
 
 
 def test_add_status_change_column_raises_keyerror_when_required_status_column_missing():

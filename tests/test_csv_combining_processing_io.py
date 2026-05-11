@@ -1,3 +1,20 @@
+"""
+test_csv_combining_processing_io — IO-orchestration tests for csv_combining_process.py.
+
+Verifies that combine_yearly_status_files correctly wires together load,
+transform, and save calls. All heavy dependencies are monkeypatched so
+tests remain fast and focused on orchestration logic.
+
+Coverage:
+  TestCombineYearlyStatusFilesIO
+      — tract path: correct is_city=False routing, load/transform/save call
+        counts, return value, city transform NOT called.
+      — city path: correct is_city=True routing, load/transform/save call
+        counts, return value, tract transform NOT called.
+  TestWrapperAliasIO
+      — census_tract_data_processing delegates to combine_yearly_status_files
+        with is_city=False and correct arguments (backwards-compat wrapper).
+"""
 import pandas as pd
 import Helpers.csv_combining_process as ccp
 

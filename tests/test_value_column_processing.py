@@ -1,3 +1,22 @@
+"""
+test_value_column_processing — Pure-function tests for value_column_processing.py.
+
+Tests all shared utility functions using in-memory DataFrames and Series.
+No file I/O performed.
+
+Coverage:
+  Test_add_qual_year               — Qual_Year column added with correct value.
+  Test_add_x_years                 — parametrized: '0' pass-through, normal forward-add,
+                                     zero-add, negative add.
+  Test_determine_status_change     — all four status-change codes (0–3) via DataFrame.apply.
+  Test_determine_threshold_by_year — basic computation, parametrized multi-year, missing-key
+                                     error, float inputs, integer year key.
+  Test_get_last_year_city          — parametrized single-row, DataFrame.apply, out-of-order
+                                     columns (documents ordering dependency).
+  Test_get_last_year_tract         — DataFrame.apply, parametrized single-row cases.
+  Test_shpo_coding                 — parametrized: code 0 (non-qualifying), code 1 (expiring),
+                                     code 2 (current).
+"""
 import pandas as pd
 import pytest
 import numpy as np
