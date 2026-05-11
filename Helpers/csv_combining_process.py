@@ -106,7 +106,7 @@ def transform_combined_tract_status_df(
 
     # Remove the individual year-specific QCT_Status columns
     df.drop(columns=year_columns, inplace=True)
-    df[["Last_Year", "Qualifies_Until"]] = df[["Last_Year", "Qualifies_Until"]].replace("0", np.nan)
+    df[["Last_Year", "Qualifies_Until"]] = df[["Last_Year", "Qualifies_Until"]].replace("0", np.nan).infer_objects(copy=False)
 
     return df.reset_index(drop=True)
 
