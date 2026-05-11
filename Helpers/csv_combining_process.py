@@ -1,3 +1,24 @@
+"""
+csv_combining_process — Stage 2: multi-year combination and qualification coding.
+
+Responsibilities:
+  - Outer-join per-year processed CSVs (tracts or cities) on GEO_ID.
+  - Forward-fill missing yearly statuses introduced by the outer join.
+  - Derive consolidated output columns:
+      Tracts: Last_Year, Qualification_Code (0/1/2), Status_Change (0–3),
+              Qualifies_Until, Year_Published
+      Cities: City_Last_Year, City_SHPO_Code, City_Status_Change,
+              City_Qualifies_Until, City, Year_Published
+  - Write the final combined DataFrame to disk (overwriting any existing file).
+
+Depends on:
+  value_column_processing  (coding logic, CSV loading, file saving)
+
+Used by:
+  census_tract_data_processing.ipynb  (via census_tract_data_processing wrapper)
+  city_data_processing.ipynb          (via merge_csv_files_keep_status_only wrapper)
+"""
+
 import pandas as pd
 from typing import List
 import numpy as np
@@ -10,12 +31,39 @@ def transform_combined_tract_status_df(
 ) -> pd.DataFrame:
     """
     Transform an already-combined tract DataFrame (merged on GEO_ID across years)
-    into the final tract status output (Last_Year, Qualification_Code, etc.).
+    into the final tract status output.
 
     Expects merged_df to contain:
       - GEO_ID
-      - one or more NAME columns (from merges)
+      - one or more NAME columns (produced by the outer merge)
       - one QCT_Status column per year (from per-year tract processing)
+
+    Output columns added:
+      - Year_Published: most recent data year + 2 (accounts for ACS release lag)
+      - Last_Year: most recent data year in which the tract qualified ('Q'); NaN if never
+      - Qualification_Code:
+            '0' = does not qualify (never qualified or qualification fully expired)
+            '1' = qualifies but status will expire (last qualifying year is not the most recent)
+            '2' = currently qualifies (last qualifying year == most recent year in year_prefixes)
+      - Qualifies_Until: Last_Year + 5 (federal grace period); NaN if not qualifying
+      - Status_Change:
+            0 = did not qualify in either of the two most recent years
+            1 = lost qualification (was Q, now NQ)
+            2 = gained qualification (was NQ, now Q)
+            3 = qualified in both of the two most recent years
+
+    Notes:
+      Missing QCT_Status values (introduced by the outer merge for tracts that only
+      appear in some years) are forward-filled oldest -> newest before coding.
+      Individual yearly QCT_Status columns are dropped from the final output.
+
+    Args:
+        merged_df: Wide DataFrame produced by load_and_combine_csv_files with is_city=False.
+        year_prefixes: Ordered list of years (oldest -> newest), e.g. ["2022", "2023", "2024"].
+
+    Returns:
+        DataFrame with GEO_ID, NAME, Year_Published, Last_Year, Qualification_Code,
+        Qualifies_Until, and Status_Change. Index is reset to 0..n-1.
     """
     # Extract column names for NAME and QCT_Status
     name_columns = [col for col in merged_df.columns if "NAME" in col]
@@ -69,12 +117,37 @@ def transform_combined_city_status_df(
 ) -> pd.DataFrame:
     """
     Transform an already-combined city DataFrame (merged on GEO_ID across years)
-    into the final city status output (City_Last_Year, City_SHPO_Code, etc.).
+    into the final city status output.
 
     Expects merged_df to contain:
       - GEO_ID
-      - one or more NAME columns (from merges)
-      - one Qual_Year column per year (added during dp.load_and_combine_csv_files when is_city=True)
+      - one or more NAME columns (produced by the outer merge)
+      - one Qual_Year column per year (added by add_qual_year during load_and_combine_csv_files
+        when is_city=True; contains the ACS year string if the city appeared in that year's data,
+        NaN otherwise)
+
+    Output columns added:
+      - Year_Published: most recent data year + 2 (ACS release lag)
+      - City_Last_Year: most recent ACS year in which the city appeared in qualifying data
+      - City_SHPO_Code:
+            '0' = does not qualify
+            '1' = qualifies but will expire (last qualifying year is not the most recent)
+            '2' = currently qualifies
+      - City_Status_Change: same 0–3 encoding as tract Status_Change, applied to Qual_Year columns
+      - City: flag column set to 1 for all rows (used downstream to mark city records)
+      - City_Qualifies_Until: City_Last_Year + 5; '0' if city does not qualify
+
+    Notes:
+      Any remaining NaN values after merging are replaced with 'NQ' before status coding.
+      Intermediate Qual_Year columns are dropped; final output contains only the summary columns.
+
+    Args:
+        merged_df: Wide DataFrame produced by load_and_combine_csv_files with is_city=True.
+        year_prefixes: Ordered list of years (oldest -> newest), e.g. ["2022", "2023", "2024"].
+
+    Returns:
+        DataFrame with GEO_ID, NAME, Year_Published, City_Last_Year, City_Qualifies_Until,
+        City_SHPO_Code, City_Status_Change, and City. Index is reset to 0..n-1.
     """
     name_columns = [col for col in merged_df.columns if "NAME" in col]
     df = merged_df.copy()

@@ -1,3 +1,23 @@
+"""
+value_column_processing — Shared utilities used across all pipeline stages.
+
+Responsibilities:
+  - Compute the annual QCT qualification threshold (MFI + MOE).
+  - Assign SHPO codes (0 / 1 / 2) based on last-qualifying-year logic.
+  - Determine year-over-year status change codes (0–3).
+  - Load and outer-join per-year CSVs on GEO_ID.
+  - Retrieve the most recent qualifying year from a row.
+  - Persist DataFrames to disk with overwrite semantics.
+
+Depends on:
+  pandas, os  (standard library / third-party only; no Helpers imports)
+
+Used by:
+  acs_data_processing.py       (get_threshold_for_year delegates here)
+  csv_combining_process.py     (status coding, combining, saving)
+  reference_table_creation.py  (threshold values for the statewide row)
+"""
+
 import pandas as pd
 from typing import List, Dict
 import os
@@ -37,13 +57,15 @@ def determine_status_change(row: pd.Series, year_columns: List[str]) -> int:
 
 def add_x_years(last_year: str, number_of_years_add: int) -> str:
     """
-    Add three years to the provided year unless it is marked as 'NQ'.
+    Add a number of years to the provided year string.
 
     Args:
-        last_year (str): Year as a string, or '0' (Not Qualify).
+        last_year (str): Year as a string (e.g. "2022"), or '0' indicating no qualifying year.
+        number_of_years_add (int): Number of years to add (e.g. 5 for Qualifies_Until,
+            0 for a no-op pass-through, 2 for Year_Published).
 
     Returns:
-        str: The new year as a string or '0' if the input was '0'.
+        str: The resulting year as a string, or '0' if last_year was '0'.
     """
 
     if last_year == '0':
@@ -131,14 +153,17 @@ def save_dataframe_remove_existing(dataframe: pd.DataFrame, output_file: str) ->
 
 def add_qual_year(city_datarame: pd.DataFrame, year: str) -> pd.DataFrame:
     """
-    Process a city DataFrame by adding a qualifying year column.
+    Add a Qual_Year column to a city DataFrame, recording which ACS year the row came from.
+
+    Used by load_and_combine_csv_files before merging multi-year city data so that
+    get_last_year_city can identify the most recent qualifying year after the merge.
 
     Args:
-        city_dataframe (pd.DataFrame): DataFrame with city data.
-        year (str): The qualifying year to add.
+        city_datarame (pd.DataFrame): DataFrame with city data for a single year.
+        year (str): The ACS data year to record (e.g. "2022").
 
     Returns:
-        pd.DataFrame: The processed DataFrame with an added 'Qual_Year' column.
+        pd.DataFrame: The input DataFrame with an added 'Qual_Year' column set to year.
     """
     city_datarame['Qual_Year'] = year
     return city_datarame

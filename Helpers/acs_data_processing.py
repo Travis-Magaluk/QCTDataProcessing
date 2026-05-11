@@ -1,6 +1,31 @@
+"""
+acs_data_processing — Stage 1: raw ACS CSV ingestion and single-year cleaning.
+
+Responsibilities:
+  - Read Census Bureau ACS CSV exports for one or more years.
+  - Clean and normalize raw field values (special ACS markers, extra rows).
+  - Apply the qualification threshold to assign Q / NQ status to each tract.
+  - Write one processed CSV per year to the output directory.
+
+Depends on:
+  value_column_processing  (determine_threshold_by_year)
+
+Used by:
+  census_tract_data_processing.ipynb  (tract workflow)
+  city_data_processing.ipynb          (city workflow)
+
+Input file naming conventions:
+  Tracts:  ACSDT5Y{year}.B19113-Data.csv
+  Cities:  ACSST5Y{year}.S1701-Data.csv
+
+Output file naming conventions:
+  Tracts:  Tracts-{year}.csv
+  Cities:  {output_prefix}_{year}.csv
+"""
+
 import pandas as pd
 from typing import Dict
-import os 
+import os
 import Helpers.value_column_processing as dp
 
 
