@@ -53,11 +53,21 @@ flowchart TD
     TOUT --> SHPO["Hand off to SHPO GIS staff<br/>→ ArcGIS geospatial processing<br/>→ Published Commercial & Homeowner layers"]
     COUT --> SHPO
 
-    TOUT -.-> REF["generate_qct_reference_tables.ipynb<br/>Build formatted Excel reference tables<br/>(internal / public communication)"]
+    subgraph RefTrack["Reference Table Track"]
+        RAW["Raw ACS source data<br/>(B19113 + S1701)"]
+        REF["generate_qct_reference_tables.ipynb<br/>Pulls source data + processed statuses<br/>Build formatted Excel reference tables"]
+        REFOUT["Excel reference workbooks<br/>(internal / public communication)"]
+        RAW --> REF --> REFOUT
+    end
+
+    TOUT -.-> REF
     COUT -.-> REF
 ```
 
-The two data tracks run independently. Tract and city outputs are handed off to SHPO GIS staff who use ArcGIS to combine and publish the Commercial layer (tracts only) and the Homeowner layer (tracts + cities). On a separate track, the reference table notebook consumes the same processed CSVs to produce human-readable Excel workbooks.
+Three tracks run in parallel:
+
+- **Tract Track** and **City Track** produce the processed CSVs that are handed off to SHPO GIS staff, who use ArcGIS to publish the Commercial layer (tracts only) and the Homeowner layer (tracts + cities).
+- **Reference Table Track** is its own workflow: it pulls in both the **raw ACS source data** and the processed status outputs so reviewers can trace exactly where each status came from. The result is a set of human-readable Excel workbooks used for internal review and public communication.
 
 ---
 
