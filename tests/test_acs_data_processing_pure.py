@@ -1,3 +1,19 @@
+"""
+test_acs_data_processing_pure — Pure-function tests for acs_data_processing.py.
+
+Tests the transformation logic in isolation from file I/O using in-memory DataFrames.
+
+Coverage:
+  TestTransformCityDf       — metadata row removal, city name extraction and suffix stripping
+                              (case-insensitive), ACS special-marker coercion to 0,
+                              Total/population filter (keep_all=False), index reset.
+  TestTransformTractDf      — metadata row removal, Census Tract filtering, special-marker
+                              handling ('250,000+', '2,500-', '**', '***', NaN),
+                              MFIminusMOE computation, threshold boundary (x < threshold),
+                              case-insensitive name matching, index reset.
+  TestGetThresholdForYear   — basic delegation to value_column_processing, parametrized
+                              multi-year check, monkeypatch delegation test, missing-key error.
+"""
 import numpy as np
 import pandas as pd
 import pytest

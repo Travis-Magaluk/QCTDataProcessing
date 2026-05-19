@@ -47,12 +47,13 @@ desktop.ini
 # -----------------------
 # DATA FILES
 # -----------------------
-# Ignore all by default
+# Ignore all by default — this implicitly excludes Processed_Data/ output files.
+# Excel outputs are stored in OneDrive (see below), not committed.
 *.csv
 *.tsv
 *.parquet
 
-# Allowlist for small reference datasets
+# Allowlist for small reference datasets checked into the repo
 !Raw_Data/Cities/*.csv
 !Raw_Data/ACS_Tracts/*.csv
 

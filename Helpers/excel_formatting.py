@@ -1,3 +1,26 @@
+"""
+excel_formatting — Output stage: openpyxl styling for reference table workbooks.
+
+Responsibilities:
+  - Apply conditional formatting (Q = light green, NQ = light red; qualifying-status
+    and status-change column colors) to tract and city reference table worksheets.
+  - Apply currency number formats to Median Family Income columns.
+  - Set column widths, header row height, wrap-text alignment, and freeze panes.
+  - Center-align QCT Status columns.
+  - Convert the data range to an Excel Table with a minimal style (no row/column stripes).
+
+All public functions accept an openpyxl Worksheet or a file path (apply_all_*).
+They are called by the IO wrappers in reference_table_creation after writing the
+initial Excel file via pandas.
+
+Depends on:
+  openpyxl  (PatternFill, CellIsRule, FormulaRule, Table, TableStyleInfo, etc.)
+
+Used by:
+  reference_table_creation.create_tracts_reference_table  (apply_all_excel_formatting)
+  reference_table_creation.create_city_reference_table    (apply_all_city_excel_formatting)
+"""
+
 from typing import List, Dict, Optional
 from openpyxl.worksheet.worksheet import Worksheet
 from openpyxl.styles import PatternFill, Alignment
@@ -431,6 +454,37 @@ def apply_city_reference_table_conditional_formatting(
     qualifies_fill: str = "#92D050",
     in_grace_fill: str = "#99FF33",
 ) -> None:
+    """
+    Apply conditional formatting to the city reference table worksheet.
+
+    Formatting rules:
+      - City Qualifying Status ({y+2} Layer):
+          * "Qualifies"        -> qualifies_fill (solid green)
+          * "In Grace Period"  -> in_grace_fill
+          * "Does Not Qualify" -> no rule (default / no fill)
+      - For each year, color the 4-column block:
+          (Population, Percent Poverty, Poverty MOE, City Qualifying Status)
+        based on the "City Qualifying Status {year}" value in that row:
+          * Q  -> light_green
+          * NQ -> light_red
+
+    Notes:
+      Unlike the tract table, the city table has no Status Change column and
+      no StateWide summary row, so data_start_row defaults to 2.
+
+    Args:
+        ws: Target worksheet (already populated).
+        year_prefixes: Ordered list of years (oldest -> newest).
+        header_row: Row number containing column headers (default: 1).
+        data_start_row: First row of city data (default: 2).
+        light_green: Hex color for Q rows in year blocks.
+        light_red: Hex color for NQ rows in year blocks.
+        qualifies_fill: Hex color for "Qualifies" in the published-layer column.
+        in_grace_fill: Hex color for "In Grace Period" in the published-layer column.
+
+    Raises:
+        KeyError: If any expected year-block header is missing from the worksheet.
+    """
     max_row = ws.max_row
     if max_row < data_start_row:
         return

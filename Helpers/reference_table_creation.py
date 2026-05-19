@@ -1,4 +1,35 @@
-# reference_table_creation_refactor.py
+"""
+reference_table_creation — Output stage: build and format Excel reference tables.
+
+Responsibilities:
+  - Rename raw ACS column names to year-stamped, human-readable labels before merging.
+  - Outer-join per-year tract and city DataFrames into a single reference table.
+  - Derive the published-layer qualifying status column (Qualifies / In Grace Period /
+    Does Not Qualify) using the last 3 years of QCT Status data.
+  - Derive the status-change column (Newly Qualifying / Entering Grace Period (Year 1) /
+    Leaving Grace Period (Year 2) / Fully Not Qualifying / Status Unchanged) using the
+    last 4 years.
+  - Insert the StateWide threshold summary row at the top of the tract table.
+  - Reorder columns into a consistent, stakeholder-friendly layout.
+  - Write the final DataFrame to Excel and invoke excel_formatting for styling.
+
+Pure helper functions (no IO):
+  rename_city_columns_prepare_for_merge, rename_tract_columns_prepare_for_merge,
+  add_layer_qualifying_status_column, add_layer_city_qualifying_status_column,
+  add_status_change_column, reorder_tract_reference_table_columns,
+  build_city_reference_table, format_city_reference_table_for_excel,
+  add_statewide_row, build_tract_reference_table, format_tract_reference_table_for_excel
+
+IO wrappers (read CSVs, write Excel):
+  create_city_reference_table, create_tracts_reference_table
+
+Depends on:
+  value_column_processing  (determine_threshold_by_year, via threshold_dictionary)
+  excel_formatting         (apply_all_excel_formatting, apply_all_city_excel_formatting)
+
+Used by:
+  generate_qct_reference_tables.ipynb
+"""
 
 from __future__ import annotations
 

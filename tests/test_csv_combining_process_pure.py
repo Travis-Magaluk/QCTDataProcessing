@@ -1,3 +1,20 @@
+"""
+test_csv_combining_process_pure — Pure-function tests for csv_combining_process.py.
+
+Tests the multi-year combination transforms in isolation using in-memory
+DataFrames. No file I/O performed.
+
+Coverage:
+  TestTransformCombinedTractStatusDf
+      — happy-path two-year output columns and spot-checks (Last_Year, Status_Change,
+        Year_Published), non-qualifying tracts produce NaN Last_Year/Qualifies_Until.
+  TestTransformCombinedCityStatusDf
+      — happy-path two-year output column order, NAME backfill consolidation,
+        City flag, Year_Published, Status_Change.
+  TestTransformCombinedTractStatusCarryForward
+      — NaN statuses introduced by outer merge are forward-filled oldest→newest
+        (not backfilled); leading NaN years are left as NaN.
+"""
 import numpy as np
 import pandas as pd
 
