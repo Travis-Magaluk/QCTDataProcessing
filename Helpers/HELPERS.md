@@ -97,7 +97,21 @@ After combining three or more years, each tract/city gets a `Qualification_Code`
 Qualifies_Until = Last_Year + 5
 ```
 
-Federal rules grant a 5-year grace period from the last qualifying year. `NaN` if the tract has code `'0'`.
+`Qualifies_Until` is the last layer year for which a tract remains eligible for tax credits, assuming its status does not change again. The `+ 5` reflects the combined effect of the 2-year ACS publication lag and the 2-year grace period granted after a tract drops out of qualification. `Qualifies_Until` is `NaN` if the tract has Qualification Code `'0'` (never qualified within the window).
+
+**Worked examples** (for the 2026 layer, where the most recent ACS data year is 2024):
+
+- **Currently qualifying tract** — `Last_Year = 2024`
+  - `Qualifies_Until = 2024 + 5 = 2029`
+  - The tract is published as qualifying in the 2026 layer. If it drops to NQ in the 2025 ACS data (2027 layer), it then enters its 2-year grace period and remains eligible through the 2029 layer.
+
+- **Recently dropped tract** — `Last_Year = 2023` (was Q in 2023, NQ in 2024)
+  - `Qualifies_Until = 2023 + 5 = 2028`
+  - The tract is already in its grace period for the 2026 layer. It remains eligible through the 2028 layer (two grace-period layers after the 2026 publication) unless it regains qualification before then.
+
+- **Never-qualifying tract** — Qualification Code `'0'`
+  - `Qualifies_Until = NaN`
+  - No eligibility window exists.
 
 ---
 
@@ -147,7 +161,7 @@ The column is named `"Status Change: {y+1} Layer to {y+2} Layer"`.
 
 ### StateWide Row
 
-`add_statewide_row` prepends a synthetic row at the top of the tract reference table. Its `"MFI Minus MOE {year}"` cell contains `MFI + MOE` (not MFI − MOE). This is an intentional naming compromise to preserve column alignment during concatenation. The Excel output includes an annotation to clarify this.
+`add_statewide_row` prepends a synthetic row at the top of the tract reference table. Its `"MFI Minus MOE {year}"` cell contains `MFI + MOE` (not MFI − MOE). This is an intentional naming compromise to preserve column alignment during concatenation. The Excel output includes an annotation to clarify this. This row's descripter gets manually changed after output. 
 
 ---
 
