@@ -28,27 +28,36 @@ The pipeline generates **base data feeds for ArcGIS**, which performs the downst
 
 ## Pipeline Overview
 
+```mermaid
+flowchart TD
+    subgraph TractTrack["Tract Track"]
+        T0["ACS B19113<br/>Median Family Income by Census Tract"]
+        T1["Stage 1 Helpers<br/>Clean per-year data<br/>Apply MFI threshold → Q / NQ"]
+        T2["Stage 2 Helpers<br/>Combine 3 consecutive years<br/>Qualification Code, Status Change, Qualifies Until"]
+        TN["census_tract_data_processing.ipynb<br/>(runs Stage 1 + Stage 2)"]
+        TOUT["Tracts_Combined_{year}_Layer.csv"]
+        T0 --> TN
+        TN --> T1 --> T2 --> TOUT
+    end
+
+    subgraph CityTrack["City Track"]
+        C0["ACS S1701<br/>Poverty Status by Place"]
+        C1["Stage 1 Helpers<br/>Clean per-year data<br/>Filter by poverty rate"]
+        C2["Stage 2 Helpers<br/>Combine 3 consecutive years<br/>SHPO Code, Status Change, Qualifies Until"]
+        CN["city_data_processing.ipynb<br/>(runs Stage 1 + Stage 2)"]
+        COUT["city_data_processed_{year}_layer.csv"]
+        C0 --> CN
+        CN --> C1 --> C2 --> COUT
+    end
+
+    TOUT --> SHPO["Hand off to SHPO GIS staff<br/>→ ArcGIS geospatial processing<br/>→ Published Commercial & Homeowner layers"]
+    COUT --> SHPO
+
+    TOUT -.-> REF["generate_qct_reference_tables.ipynb<br/>Build formatted Excel reference tables<br/>(internal / public communication)"]
+    COUT -.-> REF
 ```
-ACS Raw Data (Census Bureau)
-  ├── Tract-level:  B19113 — Median Family Income by Census Tract
-  └── City-level:   S1701  — Poverty Status by Place
-          │
-          ▼
-  [Stage 1 — Helpers] Transform & clean each year's data
-  Apply qualification threshold → assign Q / NQ status per tract/city
-          │
-          ▼
-  [Stage 2 — Helpers] Combine 3 consecutive years
-  Generate Qualification Code (0/1/2), Status Change (0–3), Qualifies Until
-          │
-          ▼
-  [Notebooks] Build Excel reference tables with conditional formatting
-  Add "Qualifying Status for Layer" column
-  Overlay historic district boundaries (via SQL spatial queries)
-          │
-          ▼
-  ArcGIS → Published map layers for SHPO tax credit programs
-```
+
+The two data tracks run independently. Tract and city outputs are handed off to SHPO GIS staff who use ArcGIS to combine and publish the Commercial layer (tracts only) and the Homeowner layer (tracts + cities). On a separate track, the reference table notebook consumes the same processed CSVs to produce human-readable Excel workbooks.
 
 ---
 
@@ -152,19 +161,17 @@ Run `city_data_processing.ipynb`:
 - **Stage 1** cleans the new year's raw S1701 data and outputs per-year city CSVs
 - **Stage 2** combines the 3 most recent years and outputs city status with SHPO codes
 
-### Step 5 — Generate reference tables
+### Step 5 — Refine In ArcGIS
+
+Take the output from Step 3 and 4 and had off to GIS expert at SHPO. They have built a process to combine and fomat these layers to display in a standard way in a webmap. For the Commercial Layers, only Step 3's output is used. For Homeowner Layers, both Step 3 and 4 outputs are used. 
+
+### Step 6 — Generate reference tables (For internal use)
 
 Run `generate_qct_reference_tables.ipynb`:
 - Merges processed tract and city data across years
 - Computes the qualifying status column for the published layer
 - Applies conditional formatting
 - Outputs Excel reference workbooks to `Processed_Data/`
-
-### Step 6 — Publish to ArcGIS
-
-Load the Excel output into ArcGIS and join to the census tract/place feature classes to publish the updated qualifying layer.
-
----
 
 ## Key Concepts
 
@@ -200,5 +207,3 @@ See `tests/README.md` for a breakdown of each test file and the pure-vs-IO test 
   [https://data.census.gov](https://data.census.gov)
 - **ACS 5-Year Estimates, Table S1701** — Poverty Status by Place
   [https://data.census.gov](https://data.census.gov)
-- **HUD QCT Definitions** — Federal definitions and annual designations
-  [https://www.huduser.gov/portal/datasets/qct.html](https://www.huduser.gov/portal/datasets/qct.html)
