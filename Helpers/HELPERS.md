@@ -46,7 +46,7 @@ value_column_processing
 | Step | Input | Function | Output |
 |------|-------|----------|--------|
 | 1 | `Raw_Data/Cities/ACSST5Y{year}.S1701-Data.csv` | `process_city_data` → `transform_city_df` | `Processed_Data/Cities/{prefix}_{year}.csv` |
-| 2 | `Processed_Data/Cities/{prefix}_{year}.csv` (×3 years) | `combine_yearly_status_files` → `transform_combined_city_status_df` | `Cities_Combined_{layer_year}_Layer.csv` |
+| 2 | `Processed_Data/Cities/{prefix}_{year}.csv` (×3 years) | `combine_yearly_status_files` → `transform_combined_city_status_df` | `city_data_processed_{layer_year}_layer.csv` |
 | 3 | `Processed_Data/Cities/{prefix}_{year}.csv` (×N years) | `create_city_reference_table` → `build_city_reference_table` → `format_city_reference_table_for_excel` | `{output_dir}/{filename}.xlsx` |
 
 ---

@@ -98,23 +98,25 @@ QCT_data_processing/
 │   └── Cities/                            # S1701 city-level CSVs, one per year
 │       └── MetadataAndNotes/
 │
-├── Processed_Data/                        # Generated output (excluded from git)
+├── Processed_Data/                        # Generated output (excluded from git, created at runtime)
 │
 ├── tests/                                 # pytest test suite
 │   └── README.md                          # How to run tests and what each file covers
 │
+├── archive/                               # Development / exploration notebooks (not production)
+│   ├── homeowner_reference_table_experiment.ipynb
+│   ├── test_HD_analysis_addition_prototype.ipynb
+│   ├── Z_comparing_tracts_results.ipynb
+│   ├── Z_develop_compare.ipynb
+│   ├── Z_exploration.ipynb
+│   └── Z_testing.ipynb
+│
+├── SHPO_Staff_Feedback.md                 # Internal SHPO stakeholder feedback log
+│
 │   Workflow notebooks (run in order):
 ├── census_tract_data_processing.ipynb     # Process tract data for one or more years
 ├── city_data_processing.ipynb             # Process city data for one or more years
-├── generate_qct_reference_tables.ipynb   # Build final Excel reference tables
-│
-│   Development / archive notebooks:
-├── homeowner_reference_table_experiment.ipynb
-├── test_HD_analysis_addition_prototype.ipynb
-├── Z_comparing_tracts_results.ipynb
-├── Z_develop_compare.ipynb
-├── Z_exploration.ipynb
-└── Z_testing.ipynb
+└── generate_qct_reference_tables.ipynb    # Build final Excel reference tables
 ```
 
 ### Further reading
@@ -181,7 +183,7 @@ Run `city_data_processing.ipynb`:
 
 ### Step 5 — Refine In ArcGIS
 
-Take the output from Step 3 and 4 and had off to GIS expert at SHPO. They have built a process to combine and fomat these layers to display in a standard way in a webmap. For the Commercial Layers, only Step 3's output is used. For Homeowner Layers, both Step 3 and 4 outputs are used. 
+Take the outputs from Steps 3 and 4 and hand off to the GIS expert at SHPO. They have built a process to combine and format these layers to display in a standard way in a webmap. For the Commercial layer, only Step 3's output is used. For the Homeowner layer, both Step 3 and Step 4 outputs are used.
 
 ### Step 6 — Generate reference tables (For internal use)
 
