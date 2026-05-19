@@ -10,7 +10,19 @@ A data pipeline for determining New York State Qualified Census Tract (QCT) elig
 
 Eligibility is determined annually using U.S. Census Bureau ACS 5-Year Estimates. For tracts, the qualification threshold is based on Median Family Income (MFI) relative to the Area Median Income benchmark for that year. For cities, eligibility is based on poverty rates from the Census S1701 table. Because ACS 5-year estimates are released on a two-year lag, data collected in year `Y` is published as a layer for year `Y+2`.
 
-This pipeline automates the full workflow: downloading and cleaning raw ACS data, applying qualification logic across multiple years, tracking year-over-year status changes, and generating formatted Excel reference tables consumed by ArcGIS to publish the official qualifying layer.
+### Two output layers
+
+This project produces base data for **two distinct published layers**, each serving a different tax credit program:
+
+- **Commercial Tax Credit layer** — driven entirely by **tract-level** eligibility, following federal QCT regulation. A tract either qualifies or does not based on its Median Family Income relative to the federal threshold.
+- **Homeowner Tax Credit layer** — a **state-run** program that uses tract eligibility as its base but layers in additional **city poverty data** as enhanced criteria. A property in a non-qualifying tract may still qualify if it sits within a city that meets the state's poverty-rate criteria.
+
+### What the pipeline produces
+
+The pipeline generates **base data feeds for ArcGIS**, which performs the downstream geospatial processing (intersecting tracts with city boundaries, historic districts, etc.). Two complementary outputs are produced:
+
+- **Tract and city layers** — the structured data that ArcGIS ingests. ArcGIS combines these to form slices of tracts that carry both the tract-level eligibility/status and the overlapping city-level eligibility, enabling the enhanced homeowner criteria.
+- **Excel reference tables** — human-readable workbooks (with conditional formatting) that present the base data alongside which tracts are changing status and why. These tables are used to communicate with the public, applicants, and other entities when questions arise about a property's eligibility or a tract's year-over-year status change.
 
 ---
 
