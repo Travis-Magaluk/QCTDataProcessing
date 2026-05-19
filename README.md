@@ -1,12 +1,14 @@
 # QCT Data Processing
 
-A data pipeline for determining New York State Qualified Census Tract (QCT) eligibility using U.S. Census American Community Survey (ACS) data, with output formatted for ArcGIS geospatial layer publication.
+A reproducible data pipeline that determines New York State Qualified Census Tract (QCT) eligibility from publicly available U.S. Census American Community Survey (ACS) data, producing both machine-readable feeds for ArcGIS and human-readable Excel reference tables for stakeholder review.
+
+This repository is the working code I (Travis Magaluk) wrote to replace a manual, spreadsheet-driven annual process at the New York State Office of Parks, Recreation and Historic Preservation (OPRHP / SHPO). It is shared publicly as a portfolio example of an end-to-end government data pipeline; all source data is public, and the code makes no assumptions about internal systems.
 
 ---
 
 ## Background
 
-**Qualified Census Tracts (QCTs)** are census tracts designated by the federal government as low-income areas. In New York State, QCT status is used to determine eligibility for historic preservation tax credit programs administered by the NY State Historic Preservation Office (SHPO). Properties located within a qualifying tract may be eligible for enhanced homeowner or commercial tax credits.
+**Qualified Census Tracts (QCTs)** are census tracts designated by the federal government as low-income areas. In New York State, QCT status drives eligibility for historic preservation tax credit programs administered by the State Historic Preservation Office (SHPO). Properties located within a qualifying tract may be eligible for enhanced homeowner or commercial tax credits.
 
 Eligibility is determined annually using U.S. Census Bureau ACS 5-Year Estimates. For tracts, the qualification threshold is based on Median Family Income (MFI) relative to the Area Median Income benchmark for that year. For cities, eligibility is based on poverty rates from the Census S1701 table. Because ACS 5-year estimates are released on a two-year lag, data collected in year `Y` is published as a layer for year `Y+2`.
 
@@ -126,6 +128,7 @@ For deeper dives beyond this README, see the in-repo docs:
 - **[Helpers/HELPERS.md](Helpers/HELPERS.md)** — developer reference for the Helpers package: module dependency map, data flow tables (Tracts + Cities), key business rules (qualification threshold, Qualifies Until, status codes), column-name reference, and the pure-vs-IO test pattern.
 - **[Helpers/HELPERS_Flow.md](Helpers/HELPERS_Flow.md)** — Mermaid call-flow diagrams for the six top-level entry-point functions (`process_tract_data_multi`, `process_city_data`, `combine_yearly_status_files` in tract and city modes, `create_tracts_reference_table`, `create_city_reference_table`). Best starting point for understanding how the modules fit together.
 - **[tests/README.md](tests/README.md)** — how to run the test suite, what each test file covers, and the pure-vs-IO organization pattern.
+- **[DESIGN_DECISIONS.md](DESIGN_DECISIONS.md)** — the "why" behind the non-obvious architectural and domain choices (windowing rules, `Qualifies_Until + 5`, the StateWide row compromise, the ArcGIS handoff boundary, and more).
 
 ---
 
@@ -152,7 +155,7 @@ pip install -r requirements.txt
 
 ## How to Run the Pipeline
 
-Follow these steps each annual processing cycle. See `A_readme.ipynb` for detailed instructions on downloading ACS data and updating the threshold dictionary.
+The pipeline runs once per year, after the Census Bureau releases that year's ACS 5-Year Estimates. The steps below describe a full annual cycle; `A_readme.ipynb` contains the detailed operational runbook (ACS download steps and threshold-dictionary updates) used internally.
 
 ### Step 1 — Download ACS data
 
@@ -181,17 +184,21 @@ Run `city_data_processing.ipynb`:
 - **Stage 1** cleans the new year's raw S1701 data and outputs per-year city CSVs
 - **Stage 2** combines the 3 most recent years and outputs city status with SHPO codes
 
-### Step 5 — Refine In ArcGIS
+### Step 5 — Hand off to ArcGIS
 
-Take the outputs from Steps 3 and 4 and hand off to the GIS expert at SHPO. They have built a process to combine and format these layers to display in a standard way in a webmap. For the Commercial layer, only Step 3's output is used. For the Homeowner layer, both Step 3 and Step 4 outputs are used.
+The Stage 2 outputs from Steps 3 and 4 are handed off to a GIS specialist, who runs the downstream spatial workflow in ArcGIS — intersecting tract and city eligibility with historic district boundaries and publishing the final web map layers. The Commercial layer uses only the tract output; the Homeowner layer combines both tract and city outputs.
 
-### Step 6 — Generate reference tables (For internal use)
+The boundary between this repository and the ArcGIS workflow is intentional — see [DESIGN_DECISIONS.md](DESIGN_DECISIONS.md) for the reasoning.
+
+### Step 6 — Generate reference tables (internal review)
 
 Run `generate_qct_reference_tables.ipynb`:
 - Merges processed tract and city data across years
 - Computes the qualifying status column for the published layer
 - Applies conditional formatting
 - Outputs Excel reference workbooks to `Processed_Data/`
+
+These workbooks are used internally to spot-check year-over-year status changes and to answer questions from applicants and other agencies about why a particular property's eligibility did or did not change.
 
 ## Key Concepts
 
@@ -227,3 +234,18 @@ See **[tests/README.md](tests/README.md)** for a breakdown of each test file and
   [https://data.census.gov](https://data.census.gov)
 - **ACS 5-Year Estimates, Table S1701** — Poverty Status by Place
   [https://data.census.gov](https://data.census.gov)
+
+---
+
+## Skills Demonstrated
+
+This project is the working code for an annual production process at a state agency. I built it to replace a manual, spreadsheet-driven workflow with a reproducible pipeline that a future maintainer can pick up without my help. The work touches:
+
+- **Python data engineering with `pandas` / `numpy`** — multi-year outer joins on census GEOIDs, careful handling of ACS special markers (`250,000+`, `2,500-`, suppressed values), forward-fill semantics that preserve historical correctness, and derivation of domain-specific status columns from multi-year windows.
+- **Domain-driven design** — federal QCT regulation and state-level homeowner enhancements are encoded as explicit, named rules (`shpo_coding`, `determine_status_change`, `add_layer_qualifying_status_column`, the `Qualifies_Until + 5` derivation) rather than buried in notebook cells. The non-obvious "why" behind each rule lives in [DESIGN_DECISIONS.md](DESIGN_DECISIONS.md).
+- **Pure-function / IO-wrapper architecture** — every processing module separates DataFrame-in / DataFrame-out transforms from file-handling wrappers, which keeps the business logic exhaustively testable in memory.
+- **`pytest` test suite** with a deliberate pure-vs-IO split, parametrized edge cases (threshold boundary, special markers, year-window rules), and `monkeypatch`-based stubbing of pure transforms inside IO tests. See [tests/README.md](tests/README.md).
+- **Excel output engineering with `openpyxl`** — conditional formatting that flags qualifying / grace-period / not-qualifying status year over year, currency number formats, freeze panes, column widths, and Excel Tables, all applied as a post-write pass over a pandas-generated workbook.
+- **Spatial SQL** — overlay queries (in `SQL/`) that join census tract eligibility against historic district geometry for the downstream ArcGIS publication step.
+- **Developer documentation** — a tiered set of in-repo docs (this README, [Helpers/HELPERS.md](Helpers/HELPERS.md), [Helpers/HELPERS_Flow.md](Helpers/HELPERS_Flow.md), [tests/README.md](tests/README.md), [DESIGN_DECISIONS.md](DESIGN_DECISIONS.md)), including Mermaid pipeline and call-flow diagrams aimed at letting a new contributor orient themselves in under an hour.
+- **Working within real-world constraints** — the design respects what the agency's environment actually permits (no arbitrary Python packages on managed workstations; ArcGIS owned by a separate team) and pushes complexity toward the boundary where it can be controlled, rather than fighting those constraints.
