@@ -117,6 +117,14 @@ QCT_data_processing/
 └── Z_testing.ipynb
 ```
 
+### Further reading
+
+For deeper dives beyond this README, see the in-repo docs:
+
+- **[Helpers/HELPERS.md](Helpers/HELPERS.md)** — developer reference for the Helpers package: module dependency map, data flow tables (Tracts + Cities), key business rules (qualification threshold, Qualifies Until, status codes), column-name reference, and the pure-vs-IO test pattern.
+- **[Helpers/HELPERS_Flow.md](Helpers/HELPERS_Flow.md)** — Mermaid call-flow diagrams for the six top-level entry-point functions (`process_tract_data_multi`, `process_city_data`, `combine_yearly_status_files` in tract and city modes, `create_tracts_reference_table`, `create_city_reference_table`). Best starting point for understanding how the modules fit together.
+- **[tests/README.md](tests/README.md)** — how to run the test suite, what each test file covers, and the pure-vs-IO organization pattern.
+
 ---
 
 ## Setup
@@ -207,7 +215,7 @@ Run the full test suite from the project root:
 pytest tests/
 ```
 
-See `tests/README.md` for a breakdown of each test file and the pure-vs-IO test organization pattern.
+See **[tests/README.md](tests/README.md)** for a breakdown of each test file and the pure-vs-IO test organization pattern.
 
 ---
 
