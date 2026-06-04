@@ -2,7 +2,7 @@
 
 A reproducible data pipeline that determines New York State Qualified Census Tract (QCT) eligibility from publicly available U.S. Census American Community Survey (ACS) data, producing both machine-readable feeds for ArcGIS and human-readable Excel reference tables for stakeholder review.
 
-This repository is the working code I (Travis Magaluk) wrote to replace a manual, spreadsheet-driven annual process at the New York State Office of Parks, Recreation and Historic Preservation (OPRHP / SHPO). It is shared publicly as a portfolio example of an end-to-end government data pipeline; all source data is public, and the code makes no assumptions about internal systems.
+This repository is the working code I wrote to replace a manual, spreadsheet-driven annual process at the New York State Office of Parks, Recreation and Historic Preservation (OPRHP / SHPO). It is shared publicly as a portfolio example of an end-to-end government data pipeline; all source data is public, and the code makes no assumptions about internal systems.
 
 ---
 
